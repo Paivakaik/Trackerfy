@@ -94,6 +94,8 @@ export type DailyCampaignSpend = {
   linkClicks: number;
   videoHook: number;
   videoHold: number;
+  landingPageViews: number;
+  initiateCheckouts: number;
 };
 
 // Alguns campos de vídeo/ação da Insights API voltam como número simples e
@@ -108,6 +110,55 @@ function sumActionField(raw: any): number {
   return 0;
 }
 
+// Lê um tipo de ação do array "actions" da Insights API. A Meta repete a mesma
+// ação com nomes diferentes (pixel, omni, etc.), então pega o primeiro nome
+// da lista que existir, sem somar os repetidos.
+function actionValue(actions: any, types: string[]): number {
+  if (!Array.isArray(actions)) return 0;
+  for (const t of types) {
+    const hit = actions.find((a: any) => a?.action_type === t);
+    if (hit) return Number(hit.value) || 0;
+  }
+  return 0;
+}
+
+const LPV_TYPES = ["landing_page_view", "omni_landing_page_view"];
+const IC_TYPES = [
+  "offsite_conversion.fb_pixel_initiate_checkout",
+  "omni_initiated_checkout",
+  "initiate_checkout",
+];
+
+const INSIGHT_METRICS =
+  "spend,impressions,inline_link_clicks,video_p25_watched_actions,video_p100_watched_actions,actions";
+
+function insightMetrics(row: any) {
+  return {
+    amount: Number(row.spend) || 0,
+    impressions: Number(row.impressions) || 0,
+    linkClicks: Number(row.inline_link_clicks) || 0,
+    videoHook: sumActionField(row.video_p25_watched_actions),
+    videoHold: sumActionField(row.video_p100_watched_actions),
+    landingPageViews: actionValue(row.actions, LPV_TYPES),
+    initiateCheckouts: actionValue(row.actions, IC_TYPES),
+  };
+}
+
+// Segue a paginação da Graph API (com teto de páginas por segurança).
+async function graphFetchAll(path: string, params: Record<string, string>): Promise<any[]> {
+  let data = await graphFetch(path, params);
+  const out: any[] = [];
+  for (let page = 0; page < 20; page++) {
+    out.push(...(data.data || []));
+    const next = data?.paging?.next;
+    if (!next) break;
+    const res = await fetch(next);
+    data = await res.json();
+    if (!res.ok || data.error) break;
+  }
+  return out;
+}
+
 // Busca gasto + impressões/cliques/vídeo por campanha, por dia, num
 // intervalo. adAccountId já deve vir no formato "act_123..." (é o que a
 // Graph API retorna em /me/adaccounts). video_p25_watched_actions (chegou
@@ -120,24 +171,19 @@ export async function fetchDailyCampaignSpend(
   sinceISODate: string,
   untilISODate: string
 ): Promise<DailyCampaignSpend[]> {
-  const data = await graphFetch(`/${adAccountId}/insights`, {
+  const rows = await graphFetchAll(`/${adAccountId}/insights`, {
     access_token: accessToken,
     level: "campaign",
-    fields:
-      "campaign_name,spend,impressions,inline_link_clicks,video_p25_watched_actions,video_p100_watched_actions",
+    fields: "campaign_name," + INSIGHT_METRICS,
     time_increment: "1",
     time_range: JSON.stringify({ since: sinceISODate, until: untilISODate }),
     limit: "500",
   });
 
-  return (data.data || []).map((row: any) => ({
+  return rows.map((row: any) => ({
     date: row.date_start,
     campaign: row.campaign_name,
-    amount: Number(row.spend) || 0,
-    impressions: Number(row.impressions) || 0,
-    linkClicks: Number(row.inline_link_clicks) || 0,
-    videoHook: sumActionField(row.video_p25_watched_actions),
-    videoHold: sumActionField(row.video_p100_watched_actions),
+    ...insightMetrics(row),
   }));
 }
 
@@ -153,59 +199,49 @@ export async function fetchDailyBreakdownSpend(
   sinceISODate: string,
   untilISODate: string
 ): Promise<DailyBreakdownSpend[]> {
-  const fields =
-    "campaign_name,adset_name" +
-    (level === "ad" ? ",ad_name" : "") +
-    ",spend,impressions,inline_link_clicks,video_p25_watched_actions,video_p100_watched_actions";
-  let data = await graphFetch(`/${adAccountId}/insights`, {
+  const rows = await graphFetchAll(`/${adAccountId}/insights`, {
     access_token: accessToken,
     level,
-    fields,
+    fields: "campaign_name,adset_name" + (level === "ad" ? ",ad_name" : "") + "," + INSIGHT_METRICS,
     time_increment: "1",
     time_range: JSON.stringify({ since: sinceISODate, until: untilISODate }),
     limit: "500",
   });
 
-  const out: DailyBreakdownSpend[] = [];
-  for (let page = 0; page < 10; page++) {
-    for (const row of data.data || []) {
-      out.push({
-        date: row.date_start,
-        campaign: row.campaign_name || "",
-        adset: row.adset_name || "",
-        ad: level === "ad" ? row.ad_name || "" : "",
-        amount: Number(row.spend) || 0,
-        impressions: Number(row.impressions) || 0,
-        linkClicks: Number(row.inline_link_clicks) || 0,
-        videoHook: sumActionField(row.video_p25_watched_actions),
-        videoHold: sumActionField(row.video_p100_watched_actions),
-      });
-    }
-    const next = data?.paging?.next;
-    if (!next) break;
-    const res = await fetch(next);
-    data = await res.json();
-    if (!res.ok || data.error) break;
-  }
-  return out;
+  return rows.map((row: any) => ({
+    date: row.date_start,
+    campaign: row.campaign_name || "",
+    adset: row.adset_name || "",
+    ad: level === "ad" ? row.ad_name || "" : "",
+    ...insightMetrics(row),
+  }));
 }
 
-export type CampaignStatusInfo = { campaign: string; status: string };
+export type CampaignStatusInfo = {
+  campaign: string;
+  status: string;
+  // Em reais. null quando o orçamento fica no conjunto (ABO) e não na campanha.
+  dailyBudget: number | null;
+  lifetimeBudget: number | null;
+};
 
-// Status atual (ACTIVE/PAUSED/...) de cada campanha da conta — pro filtro
-// "só ativas" na aba de Campanhas. É estado agora, não histórico.
+// Status atual (ACTIVE/PAUSED/...) e orçamento de cada campanha da conta.
+// É estado agora, não histórico. A Meta devolve o orçamento em centavos.
 export async function fetchCampaignStatuses(
   accessToken: string,
   adAccountId: string
 ): Promise<CampaignStatusInfo[]> {
-  const data = await graphFetch(`/${adAccountId}/campaigns`, {
+  const rows = await graphFetchAll(`/${adAccountId}/campaigns`, {
     access_token: accessToken,
-    fields: "name,status",
+    fields: "name,status,effective_status,daily_budget,lifetime_budget",
     limit: "500",
   });
+  const money = (raw: any) => (raw != null && Number(raw) > 0 ? Number(raw) / 100 : null);
 
-  return (data.data || []).map((row: any) => ({
+  return rows.map((row: any) => ({
     campaign: row.name,
-    status: row.status,
+    status: row.effective_status || row.status,
+    dailyBudget: money(row.daily_budget),
+    lifetimeBudget: money(row.lifetime_budget),
   }));
 }

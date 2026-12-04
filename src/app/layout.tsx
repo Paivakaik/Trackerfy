@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { Montserrat } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers";
+
+const ui = Montserrat({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-ui" });
 
 export const metadata: Metadata = {
   title: "Trackfy",
@@ -13,7 +16,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="pt-BR">
+    <html lang="pt-BR" className={ui.variable}>
       <body>
         <Providers>{children}</Providers>
       </body>

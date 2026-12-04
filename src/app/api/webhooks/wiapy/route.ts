@@ -86,6 +86,13 @@ function slugFromMap(map: Array<[string, string]>, body: any): string | null {
   return null;
 }
 
+// Nome do item vendido: o produto principal da venda ou o título do checkout.
+function itemNameFrom(body: any): string | null {
+  const first = Array.isArray(body?.products) ? body.products[0]?.title : null;
+  const raw = typeof first === "string" && first.trim() ? first : body?.checkout?.title;
+  return typeof raw === "string" && raw.trim() ? raw.trim().slice(0, 200) : null;
+}
+
 export async function POST(req: NextRequest) {
   const expected = process.env.WIAPY_WEBHOOK_TOKEN;
   if (!expected || tokenFromRequest(req) !== expected) {
@@ -138,6 +145,7 @@ export async function POST(req: NextRequest) {
   const netValue = value !== null && fee !== null ? Math.max(0, +(value - fee).toFixed(2)) : null;
   const paymentMethod = mapPaymentMethod(payment.payment_method);
   const tracking = body?.tracking;
+  const itemName = itemNameFrom(body);
 
   const existing = await prisma.event.findFirst({
     where: { productId: productRecord.id, sessionId: sessionKey, type: "PURCHASE" },
@@ -157,6 +165,7 @@ export async function POST(req: NextRequest) {
         value: value ?? existing.value,
         netValue: netValue ?? existing.netValue,
         paymentMethod: existing.paymentMethod || paymentMethod,
+        itemName: existing.itemName || itemName,
       },
     });
   } else {
@@ -169,6 +178,7 @@ export async function POST(req: NextRequest) {
         netValue,
         saleStatus,
         paymentMethod,
+        itemName,
         utmSource: cleanUtm(tracking?.utm_source),
         utmMedium: cleanUtm(tracking?.utm_medium),
         utmCampaign: cleanUtm(tracking?.utm_campaign),

@@ -64,6 +64,13 @@ export default function MetaConnect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [justConnected, productId]);
 
+  // Conectado mas sem conta escolhida (ex: voltou do login da Meta e fechou a
+  // tela antes de escolher): busca a lista de contas de novo.
+  useEffect(() => {
+    if (status?.connected && !status.adAccountId && !accounts && !loadingAccounts) loadAccounts();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status?.connected, status?.adAccountId]);
+
   // Sincroniza sozinho se já estiver conectado e a última sincronização foi
   // há mais de 1 hora (ou nunca aconteceu) — dá a sensação de "sempre
   // atualizado" sem depender só do cron diário.
@@ -171,11 +178,16 @@ export default function MetaConnect({
           )}
         </div>
 
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
           {status?.connected && status.adAccountId && !status.tokenExpired && (
-            <button onClick={() => handleSync(false)} disabled={syncing} style={smallBtn}>
-              {syncing ? "Sincronizando..." : "Sincronizar agora"}
-            </button>
+            <>
+              <button onClick={() => handleSync(false)} disabled={syncing} style={smallBtn}>
+                {syncing ? "Sincronizando..." : "Sincronizar agora"}
+              </button>
+              <button onClick={loadAccounts} disabled={loadingAccounts} style={smallBtnGhost}>
+                Trocar conta
+              </button>
+            </>
           )}
           {status?.connected ? (
             <>
@@ -205,7 +217,7 @@ export default function MetaConnect({
           <div style={{ color: "var(--text-muted)", marginBottom: 6 }}>
             Escolha qual conta de anúncios usar para este produto:
           </div>
-          <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div className="scrollbar" style={{ display: "flex", flexDirection: "column", gap: 4, maxHeight: 260, overflowY: "auto" }}>
             {accounts.map((a) => (
               <button
                 key={a.id}

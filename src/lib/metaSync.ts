@@ -14,6 +14,32 @@ import { dayBoundsBRT } from "@/lib/dateRanges";
 // AdSpend. Cada dia gera uma linha por campanha (source="meta") mais uma
 // linha "__all__" com o total do dia, para que o filtro "todas as campanhas"
 // funcione mesmo que o nome da campanha na Meta não bata com o utm_campaign.
+type Totals = {
+  amount: number;
+  impressions: number;
+  linkClicks: number;
+  videoHook: number;
+  videoHold: number;
+  landingPageViews: number;
+  initiateCheckouts: number;
+};
+
+const METRIC_KEYS = [
+  "amount",
+  "impressions",
+  "linkClicks",
+  "videoHook",
+  "videoHold",
+  "landingPageViews",
+  "initiateCheckouts",
+] as const;
+
+function pickMetrics(row: Totals): Totals {
+  const out = {} as Totals;
+  for (const k of METRIC_KEYS) out[k] = row[k];
+  return out;
+}
+
 export async function syncMetaAdConnection(connection: AdConnection, daysBack = 3) {
   if (!connection.adAccountId) {
     throw new Error("Nenhuma conta de anúncios selecionada para esta conexão");
@@ -34,37 +60,18 @@ export async function syncMetaAdConnection(connection: AdConnection, daysBack = 
     fetchDailyBreakdownSpend(connection.accessToken, connection.adAccountId, "ad", sinceStr, untilStr).catch(noBreakdown),
   ]);
 
-  const totalsByDay = new Map<
-    string,
-    { amount: number; impressions: number; linkClicks: number; videoHook: number; videoHold: number }
-  >();
+  const totalsByDay = new Map<string, Totals>();
   for (const row of rows) {
-    const acc = totalsByDay.get(row.date) ?? {
-      amount: 0,
-      impressions: 0,
-      linkClicks: 0,
-      videoHook: 0,
-      videoHold: 0,
-    };
-    acc.amount += row.amount;
-    acc.impressions += row.impressions;
-    acc.linkClicks += row.linkClicks;
-    acc.videoHook += row.videoHook;
-    acc.videoHold += row.videoHold;
-    totalsByDay.set(row.date, acc);
+    const acc = totalsByDay.get(row.date);
+    if (!acc) totalsByDay.set(row.date, pickMetrics(row));
+    else for (const k of METRIC_KEYS) acc[k] += row[k];
   }
 
   const writes = [];
 
   for (const row of rows) {
     const { start: periodStart, end: periodEnd } = dayBoundsBRT(row.date);
-    const fields = {
-      amount: row.amount,
-      impressions: row.impressions,
-      linkClicks: row.linkClicks,
-      videoHook: row.videoHook,
-      videoHold: row.videoHold,
-    };
+    const fields = pickMetrics(row);
     writes.push(
       prisma.adSpend.upsert({
         where: {
@@ -119,8 +126,14 @@ export async function syncMetaAdConnection(connection: AdConnection, daysBack = 
     writes.push(
       prisma.campaignStatus.upsert({
         where: { productId_campaign: { productId: connection.productId, campaign: s.campaign } },
-        update: { status: s.status },
-        create: { productId: connection.productId, campaign: s.campaign, status: s.status },
+        update: { status: s.status, dailyBudget: s.dailyBudget, lifetimeBudget: s.lifetimeBudget },
+        create: {
+          productId: connection.productId,
+          campaign: s.campaign,
+          status: s.status,
+          dailyBudget: s.dailyBudget,
+          lifetimeBudget: s.lifetimeBudget,
+        },
       })
     );
   }
@@ -137,24 +150,11 @@ export async function syncMetaAdConnection(connection: AdConnection, daysBack = 
       const key = [row.date, row.campaign, row.adset, row.ad].join("\u0001");
       const acc = merged.get(key);
       if (!acc) merged.set(key, { ...row });
-      else {
-        acc.amount += row.amount;
-        acc.impressions += row.impressions;
-        acc.linkClicks += row.linkClicks;
-        acc.videoHook += row.videoHook;
-        acc.videoHold += row.videoHold;
-      }
+      else for (const k of METRIC_KEYS) acc[k] += row[k];
     }
     for (const row of merged.values()) {
       const { start: periodStart, end: periodEnd } = dayBoundsBRT(row.date);
-      const fields = {
-        amount: row.amount,
-        impressions: row.impressions,
-        linkClicks: row.linkClicks,
-        videoHook: row.videoHook,
-        videoHold: row.videoHold,
-        periodEnd,
-      };
+      const fields = { ...pickMetrics(row), periodEnd };
       breakdownWrites.push(
         prisma.adSpendBreakdown.upsert({
           where: {

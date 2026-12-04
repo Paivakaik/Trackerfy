@@ -41,7 +41,7 @@ export default function LoginPage() {
         alignItems: "center",
         justifyContent: "center",
         background:
-          "radial-gradient(circle at top, #141414 0%, #000000 60%)",
+          "radial-gradient(circle at top, #1f2742 0%, #161d31 60%)",
       }}
     >
       <form

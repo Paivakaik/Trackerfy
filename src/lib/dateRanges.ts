@@ -1,4 +1,4 @@
-export type PeriodKey = "today" | "yesterday" | "7d" | "30d" | "custom";
+export type PeriodKey = "today" | "yesterday" | "7d" | "30d" | "month" | "lastMonth" | "max" | "custom";
 
 // O servidor roda em UTC (Vercel), mas "hoje"/"7 dias"/"30 dias" precisam
 // bater com o dia no fuso do Brasil — senão um evento às 22h em São Paulo já
@@ -65,6 +65,21 @@ export function resolvePeriod(
 
   if (period === "30d") {
     const from = shiftDays(today.y, today.m, today.d, -29);
+    return { start: startOfDayBRT(from.y, from.m, from.d), end: endOfDayBRT(today.y, today.m, today.d) };
+  }
+
+  if (period === "month") {
+    return { start: startOfDayBRT(today.y, today.m, 1), end: endOfDayBRT(today.y, today.m, today.d) };
+  }
+
+  if (period === "lastMonth") {
+    // Dia 0 do mês atual = último dia do mês passado.
+    const last = shiftDays(today.y, today.m, 1, -1);
+    return { start: startOfDayBRT(last.y, last.m, 1), end: endOfDayBRT(last.y, last.m, last.d) };
+  }
+
+  if (period === "max") {
+    const from = shiftDays(today.y, today.m, today.d, -36 * 31);
     return { start: startOfDayBRT(from.y, from.m, from.d), end: endOfDayBRT(today.y, today.m, today.d) };
   }
 

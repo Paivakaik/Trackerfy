@@ -50,6 +50,8 @@ model Event {
   utmContent    String?
   utmTerm       String?
   adAccount     String?
+  // Nome do item vendido (título do checkout/oferta), pra "Vendas por Produto".
+  itemName      String?
   createdAt     DateTime  @default(now())
 
   @@index([productId, type, createdAt])
@@ -80,6 +82,10 @@ model AdSpend {
   linkClicks  Int?
   videoHook   Int?
   videoHold   Int?
+  // Ações do pixel contadas pela própria Meta (visualização da página de
+  // destino e início de checkout), usadas no funil e nas colunas IC / CPI.
+  landingPageViews  Int?
+  initiateCheckouts Int?
   source      String   @default("manual")
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -109,6 +115,8 @@ model AdSpendBreakdown {
   linkClicks  Int?
   videoHook   Int?
   videoHold   Int?
+  landingPageViews  Int?
+  initiateCheckouts Int?
   updatedAt   DateTime @updatedAt
 
   @@unique([productId, level, campaign, adset, ad, periodStart])
@@ -124,6 +132,9 @@ model CampaignStatus {
   product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
   campaign  String
   status    String
+  // Orçamento da campanha em reais (null quando fica no conjunto).
+  dailyBudget    Float?
+  lifetimeBudget Float?
   updatedAt DateTime @updatedAt
 
   @@unique([productId, campaign])

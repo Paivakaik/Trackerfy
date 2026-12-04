@@ -23,7 +23,8 @@ export async function POST(req: NextRequest) {
   });
 
   try {
-    await syncMetaAdConnection(connection);
+    // Primeira carga: puxa 30 dias, pra "Esse mês" já vir preenchido.
+    await syncMetaAdConnection(connection, 30);
   } catch (err: any) {
     await prisma.adConnection.update({
       where: { id: connection.id },
