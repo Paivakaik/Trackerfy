@@ -56,8 +56,8 @@ export async function GET(req: NextRequest) {
         accessToken,
         tokenExpiresAt,
         metaUserId: metaUser.id,
-        adAccountId: null,
-        adAccountName: null,
+        // Reconectar (ex: pra liberar uma permissão nova) mantém a conta
+        // de anúncios e o filtro que já estavam escolhidos.
         lastSyncError: null,
       },
       create: {

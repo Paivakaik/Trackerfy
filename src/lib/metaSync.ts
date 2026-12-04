@@ -3,11 +3,13 @@ import {
   fetchDailyCampaignSpend,
   fetchCampaignStatuses,
   fetchDailyBreakdownSpend,
+  fetchMetaEntities,
   type DailyBreakdownSpend,
 } from "@/lib/meta";
 import type { AdConnection } from "@prisma/client";
 import { subDays, format } from "date-fns";
 import { dayBoundsBRT } from "@/lib/dateRanges";
+import { normalizeUtmName } from "@/lib/scope";
 
 // Sincroniza os últimos `daysBack` dias (padrão 3, para cobrir atraso de
 // atribuição/fuso horário) de gasto por campanha da Meta Ads para dentro do
@@ -192,10 +194,55 @@ export async function syncMetaAdConnection(connection: AdConnection, daysBack = 
   }
   if (breakdownWrites.length) await prisma.$transaction(breakdownWrites);
 
+  await syncMetaEntities(connection).catch(() => null);
+
   await prisma.adConnection.update({
     where: { id: connection.id },
     data: { lastSyncedAt: new Date(), lastSyncError: null },
   });
 
   return { days: totalsByDay.size, campaigns: rows.length };
+}
+
+// Atualiza a lista de campanhas/conjuntos/anúncios (ID, status, orçamento) do
+// produto. Só grava o que mudou, pra ficar leve de rodar a cada poucos minutos.
+export async function syncMetaEntities(connection: AdConnection) {
+  if (!connection.adAccountId) return;
+  const needle = connection.campaignFilter?.trim().toLowerCase();
+  const all = await fetchMetaEntities(connection.accessToken, connection.adAccountId);
+  const mine = needle ? all.filter((e) => e.campaign.toLowerCase().includes(needle)) : all;
+
+  const existing = await prisma.metaEntity.findMany({ where: { productId: connection.productId } });
+  const byKey = new Map(existing.map((e) => [`${e.level}:${e.metaId}`, e]));
+  const seen = new Set<string>();
+  const writes = [];
+  for (const e of mine) {
+    const key = `${e.level}:${e.metaId}`;
+    seen.add(key);
+    const data = {
+      name: e.name,
+      nameKey: normalizeUtmName(e.name),
+      campaignName: e.campaign,
+      status: e.status,
+      dailyBudget: e.dailyBudget,
+      lifetimeBudget: e.lifetimeBudget,
+    };
+    const old = byKey.get(key);
+    if (!old) {
+      writes.push(
+        prisma.metaEntity.create({ data: { productId: connection.productId, level: e.level, metaId: e.metaId, ...data } })
+      );
+    } else if (
+      old.name !== data.name ||
+      old.status !== data.status ||
+      old.dailyBudget !== data.dailyBudget ||
+      old.lifetimeBudget !== data.lifetimeBudget ||
+      old.campaignName !== data.campaignName
+    ) {
+      writes.push(prisma.metaEntity.update({ where: { id: old.id }, data }));
+    }
+  }
+  const gone = existing.filter((e) => !seen.has(`${e.level}:${e.metaId}`)).map((e) => e.id);
+  if (gone.length) writes.push(prisma.metaEntity.deleteMany({ where: { id: { in: gone } } }));
+  if (writes.length) await prisma.$transaction(writes);
 }

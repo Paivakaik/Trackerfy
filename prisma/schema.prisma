@@ -19,6 +19,7 @@ model Product {
   adSpends        AdSpend[]
   adSpendBreakdowns AdSpendBreakdown[]
   adConnections   AdConnection[]
+  metaEntities    MetaEntity[]
   campaignStatuses CampaignStatus[]
 }
 
@@ -166,4 +167,80 @@ model AdConnection {
   updatedAt      DateTime  @updatedAt
 
   @@unique([productId, platform])
+}
+
+// Campanhas, conjuntos e anúncios da Meta com o ID de cada um — é o que
+// permite pausar/ativar/mexer no orçamento pelas Regras. nameKey é o nome
+// normalizado (minúsculo), o mesmo usado pra casar gasto e vendas.
+model MetaEntity {
+  id             String   @id @default(cuid())
+  productId      String
+  product        Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  level          String
+  metaId         String
+  name           String
+  nameKey        String
+  campaignName   String   @default("")
+  status         String
+  dailyBudget    Float?
+  lifetimeBudget Float?
+  updatedAt      DateTime @updatedAt
+
+  @@unique([productId, level, metaId])
+  @@index([productId, level, nameKey])
+}
+
+// Regra automática (modelo das Regras da UTMify).
+// target: campaign | adset | ad. targetStatus: active | paused.
+// action: pause | activate | set_budget | increase_budget | decrease_budget.
+// conditions: [{ metric, op, value }] — todas precisam valer.
+// conditionLevel: object (números do próprio item) | dashboard (do painel todo).
+model Rule {
+  id               String    @id @default(cuid())
+  name             String
+  enabled          Boolean   @default(true)
+  dryRun           Boolean   @default(false)
+  productId        String?
+  target           String    @default("campaign")
+  targetStatus     String    @default("active")
+  nameFilter       String?
+  action           String
+  actionValue      Float?
+  actionUnit       String?
+  maxBudget        Float?
+  conditionLevel   String    @default("object")
+  conditions       Json
+  period           String    @default("today")
+  frequencyMinutes Int       @default(15)
+  windowStart      Int?
+  windowEnd        Int?
+  dailyLimit       Int?
+  lastRunAt        DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  logs RuleLog[]
+}
+
+model RuleLog {
+  id         String   @id @default(cuid())
+  ruleId     String
+  rule       Rule     @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  entityId   String
+  entityName String
+  level      String
+  action     String
+  detail     String
+  ok         Boolean
+  dryRun     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([ruleId, createdAt])
+  @@index([ruleId, entityId, createdAt])
+}
+
+// Configurações soltas (ex: chave do agendador das regras).
+model Setting {
+  key   String @id
+  value String
 }

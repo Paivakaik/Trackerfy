@@ -94,6 +94,8 @@ export default function MetaView({
   updatedLabel,
   refreshing,
   onRefresh,
+  productId,
+  onChanged,
 }: {
   data: CampaignsResponse | null;
   level: CampaignLevel;
@@ -102,12 +104,41 @@ export default function MetaView({
   updatedLabel: string;
   refreshing: boolean;
   onRefresh: () => void;
+  productId: string;
+  onChanged: () => void;
 }) {
   const info = LEVELS.find((l) => l.key === level)!;
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null);
-  const hasStatus = level === "account" || level === "campaign";
+  const hasStatus = true;
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  const [toggleError, setToggleError] = useState<string | null>(null);
+
+  // Liga/pausa na Meta pelo interruptor. Mostra o novo estado na hora e
+  // desfaz se a Meta recusar.
+  async function toggleStatus(r: CampaignRow) {
+    const next = !isActive(pending[r.key] !== undefined ? (pending[r.key] ? "ACTIVE" : "PAUSED") : r.status);
+    if (!window.confirm(`${next ? "Ativar" : "Pausar"} "${r.name}" na Meta?`)) return;
+    setToggleError(null);
+    setPending((p) => ({ ...p, [r.key]: next }));
+    const res = await fetch("/api/meta/entity-status", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ level, key: r.key, active: next, productId }),
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setToggleError(data.error || "Não consegui alterar o status.");
+      setPending((p) => {
+        const { [r.key]: _drop, ...rest } = p;
+        return rest;
+      });
+      return;
+    }
+    onChanged();
+  }
+  const shownActive = (r: CampaignRow) => (pending[r.key] !== undefined ? pending[r.key] : isActive(r.status));
   const hasBudget = level === "campaign";
 
   const rows = useMemo(() => {
@@ -177,6 +208,12 @@ export default function MetaView({
           </div>
         </div>
 
+        {toggleError && (
+          <div role="alert" style={{ padding: "10px 16px", color: "var(--danger)", borderBottom: "1px solid var(--border)" }}>
+            {toggleError}
+          </div>
+        )}
+
         <div className="filters">
           <div className="field">
             <label htmlFor="f-name">{info.filter}</label>
@@ -190,7 +227,7 @@ export default function MetaView({
           </div>
           {hasStatus && (
             <div className="field">
-              <label htmlFor="f-status">Status {level === "account" ? "da Conta" : "da Campanha"}</label>
+              <label htmlFor="f-status">Status</label>
               <select id="f-status" value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="">Qualquer</option>
                 <option value="active">Ativo</option>
@@ -240,12 +277,17 @@ export default function MetaView({
                     {hasStatus && (
                       <td className="l">
                         {r.status ? (
-                          <span
-                            className={`switch ${isActive(r.status) ? "on" : ""}`}
-                            role="img"
-                            aria-label={isActive(r.status) ? "Ativo" : "Pausado"}
-                            title={`${isActive(r.status) ? "Ativo" : "Pausado"} na Meta (somente leitura)`}
-                          />
+                          level === "account" ? (
+                            <span className={`switch ${isActive(r.status) ? "on" : ""}`} role="img" aria-label="Conta conectada" />
+                          ) : (
+                            <button
+                              className={`switch ${shownActive(r) ? "on" : ""}`}
+                              role="switch"
+                              aria-checked={shownActive(r)}
+                              aria-label={`${r.name}: ${shownActive(r) ? "ativo" : "pausado"}`}
+                              onClick={() => toggleStatus(r)}
+                            />
+                          )
                         ) : (
                           "N/A"
                         )}

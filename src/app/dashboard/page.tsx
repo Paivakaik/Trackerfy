@@ -7,6 +7,7 @@ import Icon from "@/components/dashboard/Icons";
 import ResumoView from "@/components/dashboard/ResumoView";
 import MetaView from "@/components/dashboard/MetaView";
 import PedidosView from "@/components/dashboard/PedidosView";
+import RegrasView from "@/components/dashboard/RegrasView";
 import IntegracoesView from "@/components/dashboard/IntegracoesView";
 import {
   PeriodField,
@@ -26,11 +27,12 @@ import type {
   Order,
 } from "@/lib/types";
 
-type View = "resumo" | "meta" | "pedidos" | "integracoes";
+type View = "resumo" | "meta" | "regras" | "pedidos" | "integracoes";
 
 const NAV: { key: View; label: string; icon: string }[] = [
   { key: "resumo", label: "Resumo", icon: "resumo" },
   { key: "meta", label: "Meta", icon: "meta" },
+  { key: "regras", label: "Regras", icon: "regras" },
   { key: "pedidos", label: "Pedidos", icon: "pedidos" },
   { key: "integracoes", label: "Integrações", icon: "integracoes" },
 ];
@@ -183,7 +185,8 @@ function DashboardInner() {
     <div className="app">
       <aside className="side">
         <div className="brand">
-          <span className="brand-mark" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo-mark.png" alt="" />
           trackfy
         </div>
         <nav className="nav" aria-label="Seções">
@@ -273,8 +276,12 @@ function DashboardInner() {
             updatedLabel={updatedLabel}
             refreshing={refreshing}
             onRefresh={refresh}
+            productId={scopeParams(filters, accounts).get("productId") || "all"}
+            onChanged={load}
           />
         )}
+
+        {view === "regras" && <RegrasView products={products} />}
 
         {view === "pedidos" && (
           <PedidosView

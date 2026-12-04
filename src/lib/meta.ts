@@ -245,3 +245,64 @@ export async function fetchCampaignStatuses(
     lifetimeBudget: money(row.lifetime_budget),
   }));
 }
+
+export type MetaEntityInfo = {
+  level: "campaign" | "adset" | "ad";
+  metaId: string;
+  name: string;
+  campaign: string;
+  status: string;
+  dailyBudget: number | null;
+  lifetimeBudget: number | null;
+};
+
+const cents = (raw: any) => (raw != null && Number(raw) > 0 ? Number(raw) / 100 : null);
+
+// Lista campanhas, conjuntos e anúncios (não arquivados) com ID, status e
+// orçamento. "campaign" traz o nome da campanha de cada item, pro filtro por
+// produto.
+export async function fetchMetaEntities(accessToken: string, adAccountId: string): Promise<MetaEntityInfo[]> {
+  const common = { access_token: accessToken, limit: "500" };
+  const [campaigns, adsets, ads] = await Promise.all([
+    graphFetchAll(`/${adAccountId}/campaigns`, {
+      ...common,
+      fields: "id,name,effective_status,daily_budget,lifetime_budget",
+    }),
+    graphFetchAll(`/${adAccountId}/adsets`, {
+      ...common,
+      fields: "id,name,effective_status,daily_budget,lifetime_budget,campaign{name}",
+    }),
+    graphFetchAll(`/${adAccountId}/ads`, { ...common, fields: "id,name,effective_status,campaign{name}" }),
+  ]);
+  const map = (level: MetaEntityInfo["level"]) => (row: any): MetaEntityInfo => ({
+    level,
+    metaId: row.id,
+    name: row.name || row.id,
+    campaign: level === "campaign" ? row.name || "" : row.campaign?.name || "",
+    status: row.effective_status || "UNKNOWN",
+    dailyBudget: cents(row.daily_budget),
+    lifetimeBudget: cents(row.lifetime_budget),
+  });
+  return [...campaigns.map(map("campaign")), ...adsets.map(map("adset")), ...ads.map(map("ad"))];
+}
+
+// Altera um item na Meta (status e/ou orçamento diário, em reais). Precisa
+// que o login tenha a permissão de gerenciar anúncios (ads_management).
+export async function updateMetaEntity(
+  accessToken: string,
+  metaId: string,
+  change: { status?: "ACTIVE" | "PAUSED"; dailyBudget?: number }
+): Promise<void> {
+  const body = new URLSearchParams({ access_token: accessToken });
+  if (change.status) body.set("status", change.status);
+  if (change.dailyBudget != null) body.set("daily_budget", String(Math.round(change.dailyBudget * 100)));
+  const res = await fetch(`${GRAPH_BASE}/${metaId}`, { method: "POST", body });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) {
+    const msg: string = data?.error?.error_user_msg || data?.error?.message || `Erro na Graph API (${res.status})`;
+    if (/permission|ads_management|\(#200\)|\(#10\)/i.test(msg)) {
+      throw new Error("Sem permissão para alterar anúncios. Reconecte a Meta em Integrações. (" + msg + ")");
+    }
+    throw new Error(msg);
+  }
+}
