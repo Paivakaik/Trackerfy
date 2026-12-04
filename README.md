@@ -288,3 +288,25 @@ nativo do Lastlink:
 Cada venda é identificada pelo `PaymentId` do Lastlink e vira uma linha só no funil, que é
 atualizada conforme o status muda (pendente → pago → reembolsado/chargeback) — não conta a
 mesma venda duas vezes.
+
+## Conectar Wiapy (vendas automáticas)
+
+O checkout da Wiapy também roda fora do seu domínio, então as vendas chegam por webhook:
+
+1. Gere um token aleatório (ex: `openssl rand -hex 24`) e salve na env var
+   `WIAPY_WEBHOOK_TOKEN` (na Vercel e no `.env` local).
+2. No painel da Wiapy: **Integrações → Webhook**.
+   - **Nome**: o que quiser (ex: "Trackfy - Calistenia").
+   - **Produtos**: marque só os produtos/ofertas dessa esteira.
+   - **Url para enviar**: `https://SEU-DOMINIO.vercel.app/api/webhooks/wiapy?product=slug-do-produto`
+     — `slug-do-produto` é o mesmo slug usado no `data-product` do `track.js`.
+   - **Token para autenticação**: o mesmo valor do passo 1.
+   - **Eventos**: Pagamento pendente, Pagamento aprovado, Pagamento Estornado e Chargeback.
+     (Cartão recusado e Carrinho abandonado são aceitos, mas ignorados.)
+3. Crie um webhook por produto do Trackfy (cada um com seu `?product=`).
+
+Cada pagamento é identificado pelo `payment.id` da Wiapy e vira uma linha só, atualizada
+conforme o status muda (pendente → pago → estornado/chargeback). O faturamento bruto é o
+`payment.amount` (produto + order bumps) e o valor real é esse total menos `payment.fee`.
+As UTMs vêm do objeto `tracking` do webhook — por isso a página de vendas precisa repassar
+as UTMs para o link do checkout.
