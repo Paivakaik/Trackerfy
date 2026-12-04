@@ -154,6 +154,9 @@ model AdConnection {
   metaUserId     String?
   adAccountId    String?
   adAccountName  String?
+  // Quando a mesma conta de anúncios roda mais de um produto: só entram as
+  // campanhas cujo nome contém esse trecho (ex: "PETRO"). Vazio = todas.
+  campaignFilter String?
   lastSyncedAt   DateTime?
   lastSyncError  String?
   createdAt      DateTime  @default(now())

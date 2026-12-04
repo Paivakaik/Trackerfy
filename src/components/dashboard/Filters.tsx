@@ -118,8 +118,10 @@ export function ProductField({
 export function scopeParams(f: FilterState, accounts: AdAccountOption[]): URLSearchParams {
   let productId = f.productId;
   if (productId === "all" && f.account) {
-    const match = accounts.find((a) => a.name === f.account);
-    if (match) productId = match.productId;
+    // Conta usada por um produto só: restringe a ele. Se vários produtos
+    // dividem a conta, ela já equivale a "todos" esses produtos.
+    const matches = accounts.filter((a) => a.name === f.account);
+    if (matches.length === 1) productId = matches[0].productId;
   }
   const params = new URLSearchParams({ productId, period: f.period });
   if (f.period === "custom") {

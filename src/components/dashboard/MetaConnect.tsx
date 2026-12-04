@@ -6,6 +6,7 @@ type MetaStatus = {
   connected: boolean;
   adAccountId?: string | null;
   adAccountName?: string | null;
+  campaignFilter?: string | null;
   lastSyncedAt?: string | null;
   lastSyncError?: string | null;
   tokenExpired?: boolean;
@@ -31,13 +32,18 @@ export default function MetaConnect({
   const [error, setError] = useState<string | null>(connectError);
   const [selecting, setSelecting] = useState(false);
   const statusReq = useRef(0);
+  const [filter, setFilter] = useState("");
+  const [savingFilter, setSavingFilter] = useState(false);
 
   const loadStatus = useCallback(() => {
     const reqId = ++statusReq.current;
     fetch(`/api/meta/status?productId=${productId}`)
       .then((r) => r.json())
       .then((data) => {
-        if (reqId === statusReq.current) setStatus(data);
+        if (reqId === statusReq.current) {
+          setStatus(data);
+          setFilter(data.campaignFilter || "");
+        }
       });
   }, [productId]);
 
@@ -131,6 +137,25 @@ export default function MetaConnect({
     }
   }
 
+  async function handleSaveFilter() {
+    setSavingFilter(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/meta/filter", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ productId, campaignFilter: filter }),
+      });
+      const data = await res.json();
+      if (!res.ok) setError(data.error);
+      else if (data.warning) setError(data.warning);
+      loadStatus();
+      onSynced();
+    } finally {
+      setSavingFilter(false);
+    }
+  }
+
   async function handleDisconnect() {
     await fetch("/api/meta/disconnect", {
       method: "POST",
@@ -207,6 +232,29 @@ export default function MetaConnect({
           )}
         </div>
       </div>
+
+      {status?.connected && status.adAccountId && (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
+          <label htmlFor={`cf-${productId}`} style={{ color: "var(--text-muted)" }}>
+            Só campanhas com o nome contendo:
+          </label>
+          <input
+            id={`cf-${productId}`}
+            className="input"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="vazio = todas as campanhas da conta"
+            style={{ width: 260, height: 32 }}
+          />
+          <button
+            onClick={handleSaveFilter}
+            disabled={savingFilter || filter.trim() === (status.campaignFilter || "")}
+            style={smallBtn}
+          >
+            {savingFilter ? "Salvando e recalculando..." : "Salvar filtro"}
+          </button>
+        </div>
+      )}
 
       {loadingAccounts && (
         <div style={{ marginTop: 8, color: "var(--text-muted)" }}>Buscando contas de anúncio...</div>

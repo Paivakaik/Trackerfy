@@ -17,6 +17,7 @@ export async function GET(req: NextRequest) {
     select: {
       adAccountId: true,
       adAccountName: true,
+      campaignFilter: true,
       lastSyncedAt: true,
       lastSyncError: true,
       tokenExpiresAt: true,

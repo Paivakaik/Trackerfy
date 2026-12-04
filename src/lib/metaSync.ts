@@ -53,12 +53,21 @@ export async function syncMetaAdConnection(connection: AdConnection, daysBack = 
   // A quebra por conjunto/anúncio é um "a mais": se a Meta falhar nela, o
   // gasto por campanha (que alimenta todo o resto do painel) segue normal.
   const noBreakdown = (): DailyBreakdownSpend[] => [];
-  const [rows, statuses, adsetRows, adRows] = await Promise.all([
+  const [allRows, allStatuses, allAdsetRows, allAdRows] = await Promise.all([
     fetchDailyCampaignSpend(connection.accessToken, connection.adAccountId, sinceStr, untilStr),
     fetchCampaignStatuses(connection.accessToken, connection.adAccountId).catch(() => []),
     fetchDailyBreakdownSpend(connection.accessToken, connection.adAccountId, "adset", sinceStr, untilStr).catch(noBreakdown),
     fetchDailyBreakdownSpend(connection.accessToken, connection.adAccountId, "ad", sinceStr, untilStr).catch(noBreakdown),
   ]);
+
+  // Conta dividida entre produtos: fica só com as campanhas deste produto.
+  const needle = connection.campaignFilter?.trim().toLowerCase();
+  const mine = <T extends { campaign: string }>(list: T[]) =>
+    needle ? list.filter((r) => r.campaign.toLowerCase().includes(needle)) : list;
+  const rows = mine(allRows);
+  const statuses = mine(allStatuses);
+  const adsetRows = mine(allAdsetRows);
+  const adRows = mine(allAdRows);
 
   const totalsByDay = new Map<string, Totals>();
   for (const row of rows) {
