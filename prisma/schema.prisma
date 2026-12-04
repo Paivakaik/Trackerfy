@@ -52,6 +52,9 @@ model Event {
   adAccount     String?
   // Nome do item vendido (título do checkout/oferta), pra "Vendas por Produto".
   itemName      String?
+  // Itens da venda: a oferta principal e cada order bump comprado, com o
+  // valor líquido de cada um. Formato: [{ name, amount, bump }].
+  items         Json?
   createdAt     DateTime  @default(now())
 
   @@index([productId, type, createdAt])

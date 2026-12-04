@@ -24,6 +24,7 @@ export async function GET(req: NextRequest) {
         saleStatus: true,
         paymentMethod: true,
         itemName: true,
+        items: true,
         utmSource: true,
         utmCampaign: true,
         utmMedium: true,
@@ -40,6 +41,9 @@ export async function GET(req: NextRequest) {
       id: e.id,
       createdAt: e.createdAt,
       item: e.itemName || productName.get(e.productId) || "Produto",
+      bumps: (Array.isArray(e.items) ? (e.items as { name?: string; bump?: boolean }[]) : [])
+        .filter((i) => i?.bump && i.name)
+        .map((i) => i.name as string),
       value: e.value ?? 0,
       netValue: e.netValue ?? e.value ?? 0,
       status: e.saleStatus || "paid",

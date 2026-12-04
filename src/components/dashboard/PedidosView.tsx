@@ -54,7 +54,12 @@ export default function PedidosView({ orders, filters }: { orders: Order[] | nul
                   <td className="l">
                     <span className={`badge ${o.status}`}>{STATUS[o.status] ?? o.status}</span>
                   </td>
-                  <td className="name">{o.item}</td>
+                  <td className="name">
+                    {o.item}
+                    {o.bumps?.map((b) => (
+                      <small key={b}>+ order bump: {b}</small>
+                    ))}
+                  </td>
                   <td>{brl(o.value)}</td>
                   <td>{brl(o.netValue)}</td>
                   <td className="l">{METHOD[o.paymentMethod] ?? o.paymentMethod}</td>
@@ -65,6 +70,18 @@ export default function PedidosView({ orders, filters }: { orders: Order[] | nul
                 </tr>
               ))}
             </tbody>
+            <tfoot>
+              <tr>
+                <td className="l">{orders.length} VENDAS</td>
+                <td className="l">N/A</td>
+                <td className="l">N/A</td>
+                <td>{brl(orders.filter((o) => o.status === "paid").reduce((a, o) => a + o.value, 0))}</td>
+                <td>{brl(orders.filter((o) => o.status === "paid").reduce((a, o) => a + o.netValue, 0))}</td>
+                <td className="l" colSpan={5}>
+                  totais das vendas aprovadas
+                </td>
+              </tr>
+            </tfoot>
           </table>
         </div>
       )}

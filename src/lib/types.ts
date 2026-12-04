@@ -99,6 +99,7 @@ export type Order = {
   id: string;
   createdAt: string;
   item: string;
+  bumps: string[];
   value: number;
   netValue: number;
   status: "paid" | "pending" | "refunded" | "chargeback";

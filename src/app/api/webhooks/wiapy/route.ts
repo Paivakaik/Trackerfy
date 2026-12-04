@@ -86,11 +86,34 @@ function slugFromMap(map: Array<[string, string]>, body: any): string | null {
   return null;
 }
 
-// Nome do item vendido: o produto principal da venda ou o título do checkout.
-function itemNameFrom(body: any): string | null {
-  const first = Array.isArray(body?.products) ? body.products[0]?.title : null;
-  const raw = typeof first === "string" && first.trim() ? first : body?.checkout?.title;
-  return typeof raw === "string" && raw.trim() ? raw.trim().slice(0, 200) : null;
+type SaleItem = { name: string; amount: number; bump: boolean };
+
+const cleanTitle = (raw: unknown) => (typeof raw === "string" && raw.trim() ? raw.trim().slice(0, 200) : null);
+
+// Quebra a venda em itens: a oferta do checkout e cada order bump comprado.
+// O valor de cada item é o líquido (total pago menos a taxa), rateado pelo
+// preço de tabela de cada um — assim a soma dos itens bate com o líquido.
+function itemsFrom(body: any, netTotal: number | null): SaleItem[] {
+  const checkout = body?.checkout;
+  const main = cleanTitle(checkout?.title) || cleanTitle(body?.products?.[0]?.title);
+  if (!main) return [];
+  const raw: { name: string; list: number; bump: boolean }[] = [
+    { name: main, list: Number(checkout?.amount) || 0, bump: false },
+  ];
+  if (Array.isArray(checkout?.orderbump)) {
+    for (const ob of checkout.orderbump) {
+      const name = cleanTitle(ob?.title);
+      if (name) raw.push({ name, list: Number(ob?.amount) || 0, bump: true });
+    }
+  }
+  const listTotal = raw.reduce((sum, r) => sum + r.list, 0);
+  const total = netTotal ?? 0;
+  let left = total;
+  return raw.map((r, i) => {
+    const share = i === raw.length - 1 ? left : listTotal > 0 ? +((total * r.list) / listTotal).toFixed(2) : 0;
+    left = +(left - share).toFixed(2);
+    return { name: r.name, amount: share, bump: r.bump };
+  });
 }
 
 export async function POST(req: NextRequest) {
@@ -145,7 +168,8 @@ export async function POST(req: NextRequest) {
   const netValue = value !== null && fee !== null ? Math.max(0, +(value - fee).toFixed(2)) : null;
   const paymentMethod = mapPaymentMethod(payment.payment_method);
   const tracking = body?.tracking;
-  const itemName = itemNameFrom(body);
+  const items = itemsFrom(body, netValue ?? value);
+  const itemName = items[0]?.name ?? null;
 
   const existing = await prisma.event.findFirst({
     where: { productId: productRecord.id, sessionId: sessionKey, type: "PURCHASE" },
@@ -165,7 +189,8 @@ export async function POST(req: NextRequest) {
         value: value ?? existing.value,
         netValue: netValue ?? existing.netValue,
         paymentMethod: existing.paymentMethod || paymentMethod,
-        itemName: existing.itemName || itemName,
+        itemName: itemName || existing.itemName,
+        ...(items.length ? { items } : {}),
       },
     });
   } else {
@@ -179,6 +204,7 @@ export async function POST(req: NextRequest) {
         saleStatus,
         paymentMethod,
         itemName,
+        ...(items.length ? { items } : {}),
         utmSource: cleanUtm(tracking?.utm_source),
         utmMedium: cleanUtm(tracking?.utm_medium),
         utmCampaign: cleanUtm(tracking?.utm_campaign),

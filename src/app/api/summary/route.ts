@@ -34,6 +34,7 @@ export async function GET(req: NextRequest) {
         saleStatus: true,
         paymentMethod: true,
         itemName: true,
+        items: true,
         utmSource: true,
         createdAt: true,
       },
@@ -89,7 +90,20 @@ export async function GET(req: NextRequest) {
       .sort((a, b) => b.count - a.count);
   };
 
-  const byProduct = group((p) => p.itemName || productName.get(p.productId) || "Produto");
+  // Vendas por produto: cada item da venda conta (oferta principal e cada
+  // order bump), então a soma pode passar do número de pagamentos.
+  const productCounts = new Map<string, number>();
+  for (const p of paid) {
+    const items = Array.isArray(p.items) ? (p.items as { name?: string }[]) : [];
+    const names = items.length
+      ? items.map((i) => i?.name || "Produto")
+      : [p.itemName || productName.get(p.productId) || "Produto"];
+    for (const n of names) productCounts.set(n, (productCounts.get(n) ?? 0) + 1);
+  }
+  const itemTotal = Array.from(productCounts.values()).reduce((a, b) => a + b, 0);
+  const byProduct = Array.from(productCounts.entries())
+    .map(([name, count]) => ({ name, count, pct: pct(count, itemTotal) }))
+    .sort((a, b) => b.count - a.count);
   const bySource = group((p) => sourceLabel(p.utmSource));
 
   // Vendas pagas por hora do dia, no horário de Brasília (UTC-3 fixo).
