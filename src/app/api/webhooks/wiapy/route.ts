@@ -173,6 +173,7 @@ export async function POST(req: NextRequest) {
         utmMedium: cleanUtm(tracking?.utm_medium),
         utmCampaign: cleanUtm(tracking?.utm_campaign),
         utmContent: cleanUtm(tracking?.utm_content),
+        utmTerm: cleanUtm(tracking?.utm_term),
       },
     });
   }

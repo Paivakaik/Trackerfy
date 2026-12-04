@@ -1,5 +1,10 @@
 import { prisma } from "@/lib/prisma";
-import { fetchDailyCampaignSpend, fetchCampaignStatuses } from "@/lib/meta";
+import {
+  fetchDailyCampaignSpend,
+  fetchCampaignStatuses,
+  fetchDailyBreakdownSpend,
+  type DailyBreakdownSpend,
+} from "@/lib/meta";
 import type { AdConnection } from "@prisma/client";
 import { subDays, format } from "date-fns";
 import { dayBoundsBRT } from "@/lib/dateRanges";
@@ -19,9 +24,14 @@ export async function syncMetaAdConnection(connection: AdConnection, daysBack = 
   const sinceStr = format(since, "yyyy-MM-dd");
   const untilStr = format(until, "yyyy-MM-dd");
 
-  const [rows, statuses] = await Promise.all([
+  // A quebra por conjunto/anúncio é um "a mais": se a Meta falhar nela, o
+  // gasto por campanha (que alimenta todo o resto do painel) segue normal.
+  const noBreakdown = (): DailyBreakdownSpend[] => [];
+  const [rows, statuses, adsetRows, adRows] = await Promise.all([
     fetchDailyCampaignSpend(connection.accessToken, connection.adAccountId, sinceStr, untilStr),
     fetchCampaignStatuses(connection.accessToken, connection.adAccountId).catch(() => []),
+    fetchDailyBreakdownSpend(connection.accessToken, connection.adAccountId, "adset", sinceStr, untilStr).catch(noBreakdown),
+    fetchDailyBreakdownSpend(connection.accessToken, connection.adAccountId, "ad", sinceStr, untilStr).catch(noBreakdown),
   ]);
 
   const totalsByDay = new Map<
@@ -116,6 +126,62 @@ export async function syncMetaAdConnection(connection: AdConnection, daysBack = 
   }
 
   await prisma.$transaction(writes);
+
+  // Soma linhas repetidas (mesmo nome de conjunto/anúncio no mesmo dia) antes
+  // de gravar, porque a chave única é por nome, não por id da Meta.
+  const breakdownWrites = [];
+  for (const [level, list] of [["adset", adsetRows], ["ad", adRows]] as const) {
+    const merged = new Map<string, DailyBreakdownSpend>();
+    for (const row of list) {
+      if (!row.adset) continue;
+      const key = [row.date, row.campaign, row.adset, row.ad].join("\u0001");
+      const acc = merged.get(key);
+      if (!acc) merged.set(key, { ...row });
+      else {
+        acc.amount += row.amount;
+        acc.impressions += row.impressions;
+        acc.linkClicks += row.linkClicks;
+        acc.videoHook += row.videoHook;
+        acc.videoHold += row.videoHold;
+      }
+    }
+    for (const row of merged.values()) {
+      const { start: periodStart, end: periodEnd } = dayBoundsBRT(row.date);
+      const fields = {
+        amount: row.amount,
+        impressions: row.impressions,
+        linkClicks: row.linkClicks,
+        videoHook: row.videoHook,
+        videoHold: row.videoHold,
+        periodEnd,
+      };
+      breakdownWrites.push(
+        prisma.adSpendBreakdown.upsert({
+          where: {
+            productId_level_campaign_adset_ad_periodStart: {
+              productId: connection.productId,
+              level,
+              campaign: row.campaign,
+              adset: row.adset,
+              ad: row.ad,
+              periodStart,
+            },
+          },
+          update: fields,
+          create: {
+            productId: connection.productId,
+            level,
+            campaign: row.campaign,
+            adset: row.adset,
+            ad: row.ad,
+            periodStart,
+            ...fields,
+          },
+        })
+      );
+    }
+  }
+  if (breakdownWrites.length) await prisma.$transaction(breakdownWrites);
 
   await prisma.adConnection.update({
     where: { id: connection.id },

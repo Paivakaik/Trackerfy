@@ -28,8 +28,12 @@ export type PaymentBreakdown = {
   pct: number;
 };
 
+export type CampaignLevel = "campaign" | "adset" | "ad";
+
 export type CampaignRow = {
   name: string;
+  // Só nos níveis de conjunto/anúncio: a campanha (e o conjunto) de origem.
+  parent?: string | null;
   status: string | null;
   spend: number;
   clicks: number;

@@ -141,6 +141,55 @@ export async function fetchDailyCampaignSpend(
   }));
 }
 
+export type DailyBreakdownSpend = DailyCampaignSpend & { adset: string; ad: string };
+
+// Mesmo que fetchDailyCampaignSpend, mas no nível de conjunto ("adset") ou de
+// anúncio ("ad"). Segue a paginação da Graph API (contas com muitos anúncios
+// passam fácil de uma página), com um teto de páginas por segurança.
+export async function fetchDailyBreakdownSpend(
+  accessToken: string,
+  adAccountId: string,
+  level: "adset" | "ad",
+  sinceISODate: string,
+  untilISODate: string
+): Promise<DailyBreakdownSpend[]> {
+  const fields =
+    "campaign_name,adset_name" +
+    (level === "ad" ? ",ad_name" : "") +
+    ",spend,impressions,inline_link_clicks,video_p25_watched_actions,video_p100_watched_actions";
+  let data = await graphFetch(`/${adAccountId}/insights`, {
+    access_token: accessToken,
+    level,
+    fields,
+    time_increment: "1",
+    time_range: JSON.stringify({ since: sinceISODate, until: untilISODate }),
+    limit: "500",
+  });
+
+  const out: DailyBreakdownSpend[] = [];
+  for (let page = 0; page < 10; page++) {
+    for (const row of data.data || []) {
+      out.push({
+        date: row.date_start,
+        campaign: row.campaign_name || "",
+        adset: row.adset_name || "",
+        ad: level === "ad" ? row.ad_name || "" : "",
+        amount: Number(row.spend) || 0,
+        impressions: Number(row.impressions) || 0,
+        linkClicks: Number(row.inline_link_clicks) || 0,
+        videoHook: sumActionField(row.video_p25_watched_actions),
+        videoHold: sumActionField(row.video_p100_watched_actions),
+      });
+    }
+    const next = data?.paging?.next;
+    if (!next) break;
+    const res = await fetch(next);
+    data = await res.json();
+    if (!res.ok || data.error) break;
+  }
+  return out;
+}
+
 export type CampaignStatusInfo = { campaign: string; status: string };
 
 // Status atual (ACTIVE/PAUSED/...) de cada campanha da conta — pro filtro

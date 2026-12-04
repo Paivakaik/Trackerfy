@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
         utmMedium: normalizeUtm(body.utm_medium),
         utmCampaign: normalizeUtm(body.utm_campaign),
         utmContent: normalizeUtm(body.utm_content),
+        utmTerm: normalizeUtm(body.utm_term),
         adAccount: normalizeUtm(body.ad_account),
       },
     });

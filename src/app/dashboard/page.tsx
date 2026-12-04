@@ -11,7 +11,7 @@ import MetaConnect from "@/components/dashboard/MetaConnect";
 import InstallSnippet from "@/components/dashboard/InstallSnippet";
 import TrackerIA from "@/components/dashboard/TrackerIA";
 import CampaignsTable from "@/components/dashboard/CampaignsTable";
-import type { Product, PeriodKey, FunnelResponse, SummaryResponse, CampaignRow } from "@/lib/types";
+import type { Product, PeriodKey, FunnelResponse, SummaryResponse, CampaignRow, CampaignLevel } from "@/lib/types";
 
 function todayISO() {
   // Data de hoje no fuso de São Paulo (não UTC), pra bater com o período que
@@ -52,6 +52,7 @@ function DashboardInner() {
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [view, setView] = useState<"dashboard" | "campaigns" | "settings">("dashboard");
   const [campaignRows, setCampaignRows] = useState<CampaignRow[] | null>(null);
+  const [campaignLevel, setCampaignLevel] = useState<CampaignLevel>("campaign");
   // Contadores pra ignorar respostas de fetch antigas que chegam depois de
   // uma mais nova (ex: trocar de produto/período rápido) — sem isso, uma
   // requisição lenta podia sobrescrever os dados certos com os de um filtro
@@ -148,18 +149,19 @@ function DashboardInner() {
 
   const loadCampaigns = useCallback(() => {
     if (!selectedId) return;
-    const params = new URLSearchParams({ productId: selectedId, period });
+    const params = new URLSearchParams({ productId: selectedId, period, level: campaignLevel });
     if (period === "custom") {
       params.set("from", from);
       params.set("to", to);
     }
+    setCampaignRows(null);
     const reqId = ++campaignsReq.current;
     fetch(`/api/campaigns?${params.toString()}`)
       .then((r) => r.json())
       .then((data) => {
         if (reqId === campaignsReq.current) setCampaignRows(data.campaigns ?? []);
       });
-  }, [selectedId, period, from, to]);
+  }, [selectedId, period, from, to, campaignLevel]);
 
   useEffect(() => {
     loadFunnel();
@@ -322,7 +324,7 @@ function DashboardInner() {
                   onAdAccountChange={() => {}}
                   periodOnly
                 />
-                <CampaignsTable campaigns={campaignRows} />
+                <CampaignsTable campaigns={campaignRows} level={campaignLevel} onLevelChange={setCampaignLevel} />
               </>
             ) : (
               <>

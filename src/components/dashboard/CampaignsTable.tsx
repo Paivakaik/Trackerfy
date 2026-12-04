@@ -1,7 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { CampaignRow } from "@/lib/types";
+import type { CampaignRow, CampaignLevel } from "@/lib/types";
+
+const LEVELS: { key: CampaignLevel; label: string; singular: string; plural: string }[] = [
+  { key: "campaign", label: "Campanhas", singular: "campanha", plural: "campanhas" },
+  { key: "adset", label: "Conjuntos", singular: "conjunto", plural: "conjuntos" },
+  { key: "ad", label: "Anúncios", singular: "anúncio", plural: "anúncios" },
+];
 
 function formatBRL(v: number) {
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -16,29 +22,86 @@ function isActiveStatus(status: string | null) {
   return status === "ACTIVE";
 }
 
-export default function CampaignsTable({ campaigns }: { campaigns: CampaignRow[] | null }) {
+export default function CampaignsTable({
+  campaigns,
+  level = "campaign",
+  onLevelChange,
+}: {
+  campaigns: CampaignRow[] | null;
+  level?: CampaignLevel;
+  onLevelChange?: (level: CampaignLevel) => void;
+}) {
+  const info = LEVELS.find((l) => l.key === level) ?? LEVELS[0];
+  const isCampaign = level === "campaign";
   const [search, setSearch] = useState("");
   const [activeOnly, setActiveOnly] = useState(false);
 
   const filtered = useMemo(() => {
     if (!campaigns) return null;
     return campaigns.filter((c) => {
-      if (activeOnly && !isActiveStatus(c.status)) return false;
+      if (isCampaign && activeOnly && !isActiveStatus(c.status)) return false;
       if (search && !c.name.toLowerCase().includes(search.toLowerCase())) return false;
       return true;
     });
-  }, [campaigns, search, activeOnly]);
+  }, [campaigns, search, activeOnly, isCampaign]);
+
+  const levelTabs = (
+    <div
+      role="tablist"
+      aria-label="Nível da tabela"
+      style={{
+        display: "inline-flex",
+        gap: 4,
+        padding: 4,
+        marginBottom: 12,
+        borderRadius: 10,
+        border: "1px solid var(--border)",
+        background: "var(--bg-card)",
+      }}
+    >
+      {LEVELS.map((l) => {
+        const active = l.key === level;
+        return (
+          <button
+            key={l.key}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onLevelChange?.(l.key)}
+            style={{
+              padding: "6px 14px",
+              borderRadius: 7,
+              border: "none",
+              cursor: "pointer",
+              fontSize: 13,
+              fontWeight: 600,
+              background: active ? "var(--bg-elevated)" : "transparent",
+              color: active ? "var(--text)" : "var(--text-muted)",
+            }}
+          >
+            {l.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 
   if (!campaigns) {
-    return <div style={{ color: "var(--text-muted)" }}>Carregando campanhas...</div>;
+    return (
+      <div>
+        {levelTabs}
+        <div style={{ color: "var(--text-muted)" }}>Carregando {info.plural}...</div>
+      </div>
+    );
   }
 
   return (
     <div>
+      {levelTabs}
       <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 12 }}>
         <input
           type="text"
-          placeholder="Buscar campanha pelo nome..."
+          placeholder={`Buscar ${info.singular} pelo nome...`}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           style={{
@@ -53,7 +116,7 @@ export default function CampaignsTable({ campaigns }: { campaigns: CampaignRow[]
             outline: "none",
           }}
         />
-        <label
+        {isCampaign && <label
           style={{
             display: "flex",
             alignItems: "center",
@@ -70,7 +133,7 @@ export default function CampaignsTable({ campaigns }: { campaigns: CampaignRow[]
             onChange={(e) => setActiveOnly(e.target.checked)}
           />
           Só ativas
-        </label>
+        </label>}
       </div>
 
       {!filtered || filtered.length === 0 ? (
@@ -85,8 +148,10 @@ export default function CampaignsTable({ campaigns }: { campaigns: CampaignRow[]
           }}
         >
           {campaigns.length === 0
-            ? "Nenhuma campanha com gasto ou clique nesse período."
-            : "Nenhuma campanha bate com esse filtro."}
+            ? isCampaign
+              ? "Nenhuma campanha com gasto ou clique nesse período."
+              : `Nenhum ${info.singular} com gasto ou clique nesse período. O gasto por ${info.singular} começa a aparecer depois da próxima sincronização com a Meta.`
+            : `Nada bate com esse filtro.`}
         </div>
       ) : (
         <div
@@ -101,8 +166,8 @@ export default function CampaignsTable({ campaigns }: { campaigns: CampaignRow[]
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
               <thead>
                 <tr style={{ borderBottom: "1px solid var(--border)" }}>
-                  <Th align="left">Campanha</Th>
-                  <Th>Status</Th>
+                  <Th align="left">{isCampaign ? "Campanha" : level === "adset" ? "Conjunto" : "Anúncio"}</Th>
+                  {isCampaign && <Th>Status</Th>}
                   <Th>Gasto</Th>
                   <Th>CPC</Th>
                   <Th>CPM</Th>
@@ -123,7 +188,7 @@ export default function CampaignsTable({ campaigns }: { campaigns: CampaignRow[]
               <tbody>
                 {filtered.map((c) => (
                   <tr key={c.name} style={{ borderBottom: "1px solid var(--border)" }}>
-                    <Td align="left" title={c.name}>
+                    <Td align="left" title={c.parent ? `${c.parent} › ${c.name}` : c.name}>
                       <span
                         style={{
                           display: "block",
@@ -135,8 +200,23 @@ export default function CampaignsTable({ campaigns }: { campaigns: CampaignRow[]
                       >
                         {c.name}
                       </span>
+                      {!isCampaign && c.parent && (
+                        <span
+                          style={{
+                            display: "block",
+                            maxWidth: 240,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                            fontSize: 11,
+                            color: "var(--text-muted)",
+                          }}
+                        >
+                          {c.parent}
+                        </span>
+                      )}
                     </Td>
-                    <Td>
+                    {isCampaign && <Td>
                       {c.status ? (
                         <span
                           style={{
@@ -155,7 +235,7 @@ export default function CampaignsTable({ campaigns }: { campaigns: CampaignRow[]
                       ) : (
                         "—"
                       )}
-                    </Td>
+                    </Td>}
                     <Td>{formatBRL(c.spend)}</Td>
                     <Td>{c.cpc !== null ? formatBRL(c.cpc) : "—"}</Td>
                     <Td>{c.cpm !== null ? formatBRL(c.cpm) : "—"}</Td>

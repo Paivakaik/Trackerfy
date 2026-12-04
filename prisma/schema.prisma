@@ -1,6 +1,8 @@
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Conexão direta (sem pooler), usada só pelo `prisma db push` no build.
+  directUrl = env("DATABASE_URL_UNPOOLED")
 }
 
 generator client {
@@ -15,6 +17,7 @@ model Product {
 
   events          Event[]
   adSpends        AdSpend[]
+  adSpendBreakdowns AdSpendBreakdown[]
   adConnections   AdConnection[]
   campaignStatuses CampaignStatus[]
 }
@@ -45,6 +48,7 @@ model Event {
   utmMedium     String?
   utmCampaign   String?
   utmContent    String?
+  utmTerm       String?
   adAccount     String?
   createdAt     DateTime  @default(now())
 
@@ -81,6 +85,34 @@ model AdSpend {
   updatedAt   DateTime @updatedAt
 
   @@unique([productId, campaign, periodStart, periodEnd, source])
+}
+
+// Gasto da Meta quebrado por conjunto (level="adset") e por anúncio
+// (level="ad"), sempre diário. Fica numa tabela separada da AdSpend de
+// propósito: assim nenhuma soma de gasto por campanha/total (resumo, funil,
+// aba Campanhas) corre o risco de contar o mesmo real duas vezes.
+// Para level="adset", "ad" fica "" (string vazia, não null, pra entrar na
+// chave única). O casamento com as vendas é pelo nome: adset <-> utm_medium
+// e ad <-> utm_content (padrão de UTM dinâmica da Meta: "nome|id").
+model AdSpendBreakdown {
+  id          String   @id @default(cuid())
+  productId   String
+  product     Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  level       String
+  campaign    String
+  adset       String
+  ad          String   @default("")
+  periodStart DateTime
+  periodEnd   DateTime
+  amount      Float
+  impressions Int?
+  linkClicks  Int?
+  videoHook   Int?
+  videoHold   Int?
+  updatedAt   DateTime @updatedAt
+
+  @@unique([productId, level, campaign, adset, ad, periodStart])
+  @@index([productId, level, periodStart])
 }
 
 // Status atual (ACTIVE/PAUSED/...) de cada campanha da Meta, pro filtro

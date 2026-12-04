@@ -134,6 +134,7 @@ export async function POST(req: NextRequest) {
         utmMedium: utm?.UtmMedium || null,
         utmCampaign: utm?.UtmCampaign || null,
         utmContent: utm?.UtmContent || null,
+        utmTerm: utm?.UtmTerm || null,
       },
     });
   }
