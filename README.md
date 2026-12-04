@@ -303,7 +303,11 @@ O checkout da Wiapy também roda fora do seu domínio, então as vendas chegam p
    - **Token para autenticação**: o mesmo valor do passo 1.
    - **Eventos**: Pagamento pendente, Pagamento aprovado, Pagamento Estornado e Chargeback.
      (Cartão recusado e Carrinho abandonado são aceitos, mas ignorados.)
-3. Crie um webhook por produto do Trackfy (cada um com seu `?product=`).
+3. Crie um webhook por produto do Trackfy (cada um com seu `?product=`) **ou** um webhook
+   só para todos os produtos, usando `?map=` no lugar de `?product=`:
+   `.../api/webhooks/wiapy?map=calistenia:calistenia-secreta,transpetro:transpetro-150-questoes`
+   — cada par é `trecho do nome do produto na Wiapy:slug no Trackfy`. Vendas de produtos
+   fora do mapa (inclusive o botão "Testar" da Wiapy) são respondidas com ok e ignoradas.
 
 Cada pagamento é identificado pelo `payment.id` da Wiapy e vira uma linha só, atualizada
 conforme o status muda (pendente → pago → estornado/chargeback). O faturamento bruto é o

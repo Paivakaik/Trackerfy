@@ -6,8 +6,12 @@ import { prisma } from "@/lib/prisma";
 // deles, então o track.js nunca vê a venda acontecer — isso preenche o
 // "Vendas" do funil e os cards de faturamento.
 //
-// URL configurada na Wiapy (Integrações > Webhook):
-//   https://SEU-DOMINIO/api/webhooks/wiapy?product=slug-do-produto
+// URL configurada na Wiapy (Integrações > Webhook), em um de dois formatos:
+//   1) um webhook por produto do Trackfy:
+//      https://SEU-DOMINIO/api/webhooks/wiapy?product=slug-do-produto
+//   2) um webhook só para todos os produtos, escolhendo o slug pelo nome do
+//      checkout/produto na Wiapy (trecho do nome:slug, separados por vírgula):
+//      https://SEU-DOMINIO/api/webhooks/wiapy?map=calistenia:calistenia-secreta,transpetro:transpetro-150-questoes
 // e, no campo "Token para autenticação", o mesmo valor de WIAPY_WEBHOOK_TOKEN.
 // A Wiapy manda esse token no header "Authorization" de cada requisição.
 //
@@ -60,15 +64,39 @@ function tokenFromRequest(req: NextRequest): string | null {
   return header.replace(/^Bearer\s+/i, "").trim() || null;
 }
 
+// "map=trecho:slug,trecho:slug" -> [[trecho, slug], ...]
+function parseMap(raw: string | null): Array<[string, string]> {
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((pair) => pair.split(":").map((p) => p.trim()))
+    .filter((p): p is [string, string] => p.length === 2 && !!p[0] && !!p[1])
+    .map(([needle, slug]) => [needle.toLowerCase(), slug]);
+}
+
+// Procura o trecho no título do checkout e nos títulos dos produtos da venda.
+function slugFromMap(map: Array<[string, string]>, body: any): string | null {
+  const titles: string[] = [];
+  if (typeof body?.checkout?.title === "string") titles.push(body.checkout.title);
+  if (Array.isArray(body?.products)) {
+    for (const p of body.products) if (typeof p?.title === "string") titles.push(p.title);
+  }
+  const haystack = titles.join(" | ").toLowerCase();
+  for (const [needle, slug] of map) if (haystack.includes(needle)) return slug;
+  return null;
+}
+
 export async function POST(req: NextRequest) {
   const expected = process.env.WIAPY_WEBHOOK_TOKEN;
   if (!expected || tokenFromRequest(req) !== expected) {
     return NextResponse.json({ error: "token inválido" }, { status: 401 });
   }
 
-  const productSlug = new URL(req.url).searchParams.get("product");
-  if (!productSlug) {
-    return NextResponse.json({ error: "parâmetro 'product' é obrigatório" }, { status: 400 });
+  const params = new URL(req.url).searchParams;
+  const fixedSlug = params.get("product");
+  const map = parseMap(params.get("map"));
+  if (!fixedSlug && map.length === 0) {
+    return NextResponse.json({ error: "informe 'product' ou 'map' na URL" }, { status: 400 });
   }
 
   let body: any;
@@ -76,6 +104,13 @@ export async function POST(req: NextRequest) {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: "payload inválido" }, { status: 400 });
+  }
+
+  const productSlug = slugFromMap(map, body) || fixedSlug;
+  if (!productSlug) {
+    // Venda de um produto que não está no mapa (ex: o botão "Testar" da
+    // Wiapy, que manda "Produto teste") — responde ok e não registra.
+    return NextResponse.json({ ok: true, ignored: "produto fora do mapa" });
   }
 
   const payment = body?.payment;
