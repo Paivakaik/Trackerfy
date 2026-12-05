@@ -1,0 +1,20 @@
+name: Regras automaticas
+
+# Acorda o Trackfy a cada 10 minutos para rodar as regras que estao na hora.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  rodar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Rodar regras
+        env:
+          RULES_CRON_KEY: ${{ secrets.RULES_CRON_KEY }}
+        run: |
+          curl -sS --fail-with-body --max-time 120 \
+            -H "Authorization: Bearer $RULES_CRON_KEY" \
+            https://trackerfy-eight.vercel.app/api/cron/rules
