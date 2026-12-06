@@ -22,8 +22,11 @@ async function cronKey(): Promise<string> {
 export async function GET(req: NextRequest) {
   const key = await cronKey();
   const sent = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "").trim();
-  const session = sent === key ? null : await getServerSession(authOptions);
-  if (sent !== key && !session) {
+  // O agendador da própria Vercel (vercel.json) manda o CRON_SECRET.
+  const vercelCron = !!process.env.CRON_SECRET && sent === process.env.CRON_SECRET;
+  const trusted = sent === key || vercelCron;
+  const session = trusted ? null : await getServerSession(authOptions);
+  if (!trusted && !session) {
     return NextResponse.json({ error: "não autorizado" }, { status: 401 });
   }
   // Logado e pedindo a chave (pra configurar o agendador): devolve só ela.
