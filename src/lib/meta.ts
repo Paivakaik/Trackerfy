@@ -263,16 +263,27 @@ const cents = (raw: any) => (raw != null && Number(raw) > 0 ? Number(raw) / 100 
 // produto.
 export async function fetchMetaEntities(accessToken: string, adAccountId: string): Promise<MetaEntityInfo[]> {
   const common = { access_token: accessToken, limit: "500" };
+  // Sem pedir explicitamente, a Meta esconde da lista o que está "em
+  // processamento" (logo depois de mudar o orçamento) ou "com problemas" — e
+  // a campanha sumia do painel e das regras por alguns minutos.
+  const STATUSES = [
+    "ACTIVE", "PAUSED", "IN_PROCESS", "WITH_ISSUES", "CAMPAIGN_PAUSED", "ADSET_PAUSED",
+    "PENDING_REVIEW", "DISAPPROVED", "PREAPPROVED", "PENDING_BILLING_INFO",
+  ];
+  const filtering = JSON.stringify([
+    { field: "effective_status", operator: "IN", value: STATUSES },
+  ]);
+  const list = async (edge: string, fields: string) => {
+    try {
+      return await graphFetchAll(`/${adAccountId}/${edge}`, { ...common, fields, filtering });
+    } catch {
+      return graphFetchAll(`/${adAccountId}/${edge}`, { ...common, fields });
+    }
+  };
   const [campaigns, adsets, ads] = await Promise.all([
-    graphFetchAll(`/${adAccountId}/campaigns`, {
-      ...common,
-      fields: "id,name,effective_status,daily_budget,lifetime_budget",
-    }),
-    graphFetchAll(`/${adAccountId}/adsets`, {
-      ...common,
-      fields: "id,name,effective_status,daily_budget,lifetime_budget,campaign{name}",
-    }),
-    graphFetchAll(`/${adAccountId}/ads`, { ...common, fields: "id,name,effective_status,campaign{name}" }),
+    list("campaigns", "id,name,effective_status,daily_budget,lifetime_budget"),
+    list("adsets", "id,name,effective_status,daily_budget,lifetime_budget,campaign{name}"),
+    list("ads", "id,name,effective_status,campaign{name}"),
   ]);
   const map = (level: MetaEntityInfo["level"]) => (row: any): MetaEntityInfo => ({
     level,

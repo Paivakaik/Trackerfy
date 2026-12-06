@@ -177,7 +177,8 @@ export async function runRule(rule: Rule, force = false, skipFrequency = false):
     const needle = rule.nameFilter?.trim().toLowerCase();
 
     for (const entity of entities) {
-      const active = entity.status === "ACTIVE";
+      // "Em processamento" e "com problemas" também contam como ligado.
+      const active = ["ACTIVE", "IN_PROCESS", "WITH_ISSUES"].includes(entity.status);
       const paused = entity.status === "PAUSED" || entity.status.endsWith("_PAUSED");
       if (rule.targetStatus === "active" ? !active : !paused) continue;
       if (needle && !entity.name.toLowerCase().includes(needle)) continue;
