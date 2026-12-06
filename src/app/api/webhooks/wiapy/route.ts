@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { waitUntil } from "@vercel/functions";
 import { prisma } from "@/lib/prisma";
+import { runRulesOnSale } from "@/lib/rules";
+
+export const maxDuration = 60;
 
 // Recebe eventos de pagamento da Wiapy (checkout externo) e registra como
 // evento PURCHASE no produto indicado. O checkout da Wiapy roda no domínio
@@ -212,6 +216,12 @@ export async function POST(req: NextRequest) {
         utmTerm: cleanUtm(tracking?.utm_term),
       },
     });
+  }
+
+  // Venda que acabou de virar paga: roda as regras de escala na hora, depois
+  // de responder para a Wiapy (não atrasa o webhook).
+  if (saleStatus === "paid" && existing?.saleStatus !== "paid") {
+    waitUntil(runRulesOnSale(productRecord.id).catch((err) => console.error("regras na venda", err)));
   }
 
   return NextResponse.json({ ok: true });

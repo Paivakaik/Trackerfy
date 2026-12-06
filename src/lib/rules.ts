@@ -126,12 +126,13 @@ export type RunResult = { ran: boolean; reason?: string; checked: number; acted:
 
 // Roda uma regra agora. force=true ignora frequência e janela de horário
 // (botão "Executar agora"), mas respeita o limite diário por item.
-export async function runRule(rule: Rule, force = false): Promise<RunResult> {
+// skipFrequency=true ignora só a frequência (usado quando chega uma venda).
+export async function runRule(rule: Rule, force = false, skipFrequency = false): Promise<RunResult> {
   const skip = (reason: string): RunResult => ({ ran: false, reason, checked: 0, acted: 0, errors: 0 });
   if (!force) {
     if (!rule.enabled) return skip("desligada");
     const due = rule.lastRunAt ? rule.lastRunAt.getTime() + rule.frequencyMinutes * 60000 - 60000 : 0;
-    if (Date.now() < due) return skip("ainda não é hora");
+    if (!skipFrequency && Date.now() < due) return skip("ainda não é hora");
     if (rule.windowStart != null && rule.windowEnd != null) {
       const h = brtHour();
       const inside =
@@ -281,6 +282,24 @@ export async function runDueRules() {
     }
   }
   return out;
+}
+
+// Chegou uma venda paga: roda na hora as regras ligadas que olham para vendas
+// (escala de orçamento), sem esperar o agendador nem a frequência da regra.
+export async function runRulesOnSale(productId: string) {
+  const rules = await prisma.rule.findMany({
+    where: { enabled: true, OR: [{ productId }, { productId: null }] },
+    orderBy: { createdAt: "asc" },
+  });
+  for (const rule of rules) {
+    const conditions = (Array.isArray(rule.conditions) ? rule.conditions : []) as unknown as Condition[];
+    if (!conditions.some((c) => c.metric === "sales")) continue;
+    try {
+      await runRule(rule, false, true);
+    } catch (err) {
+      console.error("regra na venda falhou", rule.name, err);
+    }
+  }
 }
 
 // Limpa e valida o corpo vindo da tela antes de gravar.
