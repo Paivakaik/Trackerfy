@@ -40,7 +40,10 @@ export async function GET(req: NextRequest) {
   const useMeta = meta.linkClicks > 0 && (!platform || isMetaSource(platform));
   const clicks = useMeta ? meta.linkClicks : clickRows.length;
   const pageViews = useMeta ? Math.max(meta.landingPageViews, 0) || pageViewRows.length : pageViewRows.length;
-  const initiateCheckouts = useMeta ? meta.initiateCheckouts || icRows.length : icRows.length;
+  // ICs contam PESSOAS (sessões únicas do script). O pixel da Meta conta cada
+  // evento (botão do plano, pop-up, abertura do checkout), então uma pessoa
+  // vira 2-3 ICs e o funil passava de 100%. Meta só entra se o script não tiver.
+  const initiateCheckouts = icRows.length || (useMeta ? meta.initiateCheckouts : 0);
 
   // Venda "iniciada": entrou no pagamento (inclui pix/boleto pendente).
   // Venda "aprovada": exclui só quem ficou parado em pendente.

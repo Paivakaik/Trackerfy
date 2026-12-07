@@ -14,7 +14,11 @@ export default function FunnelChart({ stages }: { stages: FunnelStage[] }) {
 
   const segW = WIDTH / n;
   const centerY = TOP_LABEL_AREA + HEIGHT / 2;
-  const heightAt = (i: number) => (Math.max(stages[i].pct, MIN_PCT) / 100) * (HEIGHT - 16);
+  // A altura é relativa à maior etapa (não à primeira): se uma etapa passar
+  // da anterior (ex: mais ICs que cliques), o desenho continua dentro do cartão.
+  const maxCount = Math.max(...stages.map((s) => s.count), 1);
+  const heightAt = (i: number) =>
+    (Math.max((stages[i].count / maxCount) * 100, MIN_PCT) / 100) * (HEIGHT - 16);
 
   let topPath = `M 0 ${(centerY - heightAt(0) / 2).toFixed(2)}`;
   for (let i = 0; i < n; i++) {
@@ -47,7 +51,7 @@ export default function FunnelChart({ stages }: { stages: FunnelStage[] }) {
     <svg
       viewBox={`0 0 ${WIDTH} ${TOP_LABEL_AREA + HEIGHT + BOTTOM_COUNT_AREA}`}
       width="100%"
-      style={{ display: "block", overflow: "visible" }}
+      style={{ display: "block", overflow: "hidden" }}
     >
       <defs>
         <linearGradient id="funnelFill" x1="0" y1="0" x2="1" y2="0">
