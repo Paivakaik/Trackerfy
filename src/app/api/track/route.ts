@@ -17,6 +17,20 @@ const EVENT_MAP: Record<string, string> = {
 const SALE_STATUSES = new Set(["paid", "pending", "refunded", "chargeback"]);
 const PAYMENT_METHODS = new Set(["pix", "card", "boleto", "other"]);
 
+// Robôs (revisão de anúncio da Meta, prévias de link, buscadores, navegador
+// automático) não são gente: não entram no funil.
+const BOT_UA =
+  /bot|crawl|spider|slurp|facebookexternalhit|facebookcatalog|meta-external|headless|lighthouse|pagespeed|inspectiontool|adsbot|preview|python|curl|wget|phantom|puppeteer|playwright|selenium/i;
+
+function isBot(req: NextRequest): boolean {
+  const ua = req.headers.get("user-agent") || "";
+  if (!ua) return true;
+  if (BOT_UA.test(ua)) return true;
+  // Pré-carregamento da página pelo app do Facebook/Instagram (a pessoa ainda não clicou).
+  const purpose = `${req.headers.get("purpose") || ""} ${req.headers.get("sec-purpose") || ""} ${req.headers.get("x-purpose") || ""}`;
+  return /prefetch|preview/i.test(purpose);
+}
+
 export async function OPTIONS() {
   return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
 }
@@ -26,6 +40,10 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     const { product, event, session_id: sessionId } = body;
+
+    if (event !== "purchase" && isBot(req)) {
+      return NextResponse.json({ ok: true, ignored: "bot" }, { status: 200, headers: CORS_HEADERS });
+    }
 
     if (!product || typeof product !== "string") {
       return NextResponse.json(
@@ -99,6 +117,7 @@ export async function POST(req: NextRequest) {
         utmContent: normalizeUtm(body.utm_content),
         utmTerm: normalizeUtm(body.utm_term),
         adAccount: normalizeUtm(body.ad_account),
+        userAgent: (req.headers.get("user-agent") || "").slice(0, 400) || null,
       },
     });
 

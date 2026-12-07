@@ -38,11 +38,8 @@ export async function GET(req: NextRequest) {
   // no link, visualizações da página de destino e ICs do pixel), como a
   // UTMify faz. Sem Meta (ou filtrando outra fonte), usa o script do site.
   const useMeta = meta.linkClicks > 0 && (!platform || isMetaSource(platform));
-  // Os números da Meta chegam com horas de atraso; o script da página conta na
-  // hora. Usa o maior dos dois em cada etapa pra o funil não ficar "de cabeça
-  // pra baixo" (ex: 21 ICs reais com só 9 cliques ainda informados pela Meta).
-  const clicks = useMeta ? Math.max(meta.linkClicks, clickRows.length) : clickRows.length;
-  const pageViews = useMeta ? Math.max(meta.landingPageViews, pageViewRows.length) : pageViewRows.length;
+  const clicks = useMeta ? meta.linkClicks : clickRows.length;
+  const pageViews = useMeta ? meta.landingPageViews || pageViewRows.length : pageViewRows.length;
   // ICs contam PESSOAS (sessões únicas do script). O pixel da Meta conta cada
   // evento (botão do plano, pop-up, abertura do checkout), então uma pessoa
   // vira 2-3 ICs e o funil passava de 100%. Meta só entra se o script não tiver.

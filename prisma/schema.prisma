@@ -56,6 +56,8 @@ model Event {
   // Itens da venda: a oferta principal e cada order bump comprado, com o
   // valor líquido de cada um. Formato: [{ name, amount, bump }].
   items         Json?
+  // Navegador/aparelho que mandou o evento (pra separar robô de gente).
+  userAgent     String?
   createdAt     DateTime  @default(now())
 
   @@index([productId, type, createdAt])
