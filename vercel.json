@@ -7,6 +7,14 @@
     {
       "path": "/api/cron/rules",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/rules",
+      "schedule": "5 17 * * *"
+    },
+    {
+      "path": "/api/cron/rules",
+      "schedule": "5 20 * * *"
     }
   ]
 }
