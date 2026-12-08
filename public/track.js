@@ -29,6 +29,7 @@
     "utm_content",
     "utm_term",
     "ad_account",
+    "fbclid",
   ];
 
   function uuid() {
@@ -100,6 +101,7 @@
       utm_content: tracked.utm_content || null,
       utm_term: tracked.utm_term || null,
       ad_account: tracked.ad_account || null,
+      fbclid: tracked.fbclid || null,
     };
 
     if (extra) {

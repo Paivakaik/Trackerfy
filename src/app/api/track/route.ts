@@ -45,6 +45,20 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, ignored: "bot" }, { status: 200, headers: CORS_HEADERS });
     }
 
+    // Clique, visita e IC só contam quando vêm de anúncio: precisam trazer
+    // alguma UTM ou o fbclid. Visita direta, teste sem UTM e robô que abre a
+    // página "limpa" ficam de fora. Venda sempre entra.
+    if (event !== "purchase" && !hasAdOrigin(body)) {
+      return NextResponse.json({ ok: true, ignored: "sem-origem" }, { status: 200, headers: CORS_HEADERS });
+    }
+
+    // Robô de revisão de anúncio da Meta: chega com as UTMs do anúncio, mas com
+    // o nome da campanha com "+" no lugar dos espaços ("CTV+KIDS+4|id"). Gente
+    // de verdade chega com espaço ("CTV KIDS 4|id").
+    if (event !== "purchase" && isReviewRobotCampaign(body.utm_campaign)) {
+      return NextResponse.json({ ok: true, ignored: "robo-revisao" }, { status: 200, headers: CORS_HEADERS });
+    }
+
     if (!product || typeof product !== "string") {
       return NextResponse.json(
         { error: "campo 'product' é obrigatório" },
@@ -129,6 +143,22 @@ export async function POST(req: NextRequest) {
       { status: 500, headers: CORS_HEADERS }
     );
   }
+}
+
+const ORIGIN_FIELDS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "fbclid"];
+
+function hasAdOrigin(body: Record<string, unknown>): boolean {
+  if (ORIGIN_FIELDS.some((k) => typeof body[k] === "string" && (body[k] as string).trim() !== "")) {
+    return true;
+  }
+  // Reserva: script antigo em cache não manda o fbclid, mas ele está na URL.
+  return typeof body.url === "string" && /[?&](fbclid|utm_[a-z]+)=[^&#]/i.test(body.url);
+}
+
+function isReviewRobotCampaign(v: unknown): boolean {
+  if (typeof v !== "string") return false;
+  const name = v.split("|")[0];
+  return name.includes("+") && !/\s/.test(name);
 }
 
 function normalizeUtm(v: unknown): string | null {
