@@ -21,6 +21,7 @@ model Product {
   adConnections   AdConnection[]
   metaEntities    MetaEntity[]
   campaignStatuses CampaignStatus[]
+  ofertaProdutos  OfertaProduto[]
 }
 
 // "type" é restrito em código a CLICK | PAGE_VIEW | INITIATE_CHECKOUT | PURCHASE
@@ -245,4 +246,57 @@ model RuleLog {
 model Setting {
   key   String @id
   value String
+}
+
+// ---------- Visão Geral (várias ofertas e contas num lugar só) ----------
+// Oferta = agrupador de produtos (checkouts da Wiapy) e contas de anúncios.
+// keyword: trecho do nome das campanhas (ex: "RADIO"). status: active |
+// paused (sai da soma) | archived. taxPct: imposto em % (ex: 12.15).
+model Oferta {
+  id        String   @id @default(cuid())
+  name      String
+  keyword   String
+  pixel     String?
+  status    String   @default("active")
+  taxPct    Float    @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products OfertaProduto[]
+  accounts OfertaConta[]
+}
+
+model OfertaProduto {
+  id        String  @id @default(cuid())
+  ofertaId  String
+  oferta    Oferta  @relation(fields: [ofertaId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([ofertaId, productId])
+}
+
+// Conta de anúncios da Meta (lida pelo login já conectado). connectionId
+// aponta para a AdConnection cujo token enxerga a conta (sem chave
+// estrangeira, de propósito: se a conexão sumir, a conta continua listada).
+model ContaAnuncio {
+  id           String   @id @default(cuid())
+  metaId       String   @unique
+  name         String
+  status       String   @default("ACTIVE")
+  currency     String   @default("BRL")
+  connectionId String?
+  syncedAt     DateTime @default(now())
+
+  offers OfertaConta[]
+}
+
+model OfertaConta {
+  id       String       @id @default(cuid())
+  ofertaId String
+  oferta   Oferta       @relation(fields: [ofertaId], references: [id], onDelete: Cascade)
+  contaId  String
+  conta    ContaAnuncio @relation(fields: [contaId], references: [id], onDelete: Cascade)
+
+  @@unique([ofertaId, contaId])
 }

@@ -9,6 +9,7 @@ import MetaView from "@/components/dashboard/MetaView";
 import PedidosView from "@/components/dashboard/PedidosView";
 import RegrasView from "@/components/dashboard/RegrasView";
 import IntegracoesView from "@/components/dashboard/IntegracoesView";
+import VisaoGeralView from "@/components/dashboard/VisaoGeralView";
 import {
   PeriodField,
   AccountField,
@@ -27,10 +28,11 @@ import type {
   Order,
 } from "@/lib/types";
 
-type View = "resumo" | "meta" | "regras" | "pedidos" | "integracoes";
+type View = "resumo" | "visao" | "meta" | "regras" | "pedidos" | "integracoes";
 
 const NAV: { key: View; label: string; icon: string }[] = [
   { key: "resumo", label: "Resumo", icon: "resumo" },
+  { key: "visao", label: "Visão Geral", icon: "visao" },
   { key: "meta", label: "Meta", icon: "meta" },
   { key: "regras", label: "Regras", icon: "regras" },
   { key: "pedidos", label: "Pedidos", icon: "pedidos" },
@@ -257,6 +259,8 @@ function DashboardInner() {
             <ResumoView summary={summary} funnel={funnel} />
           </>
         )}
+
+        {view === "visao" && <VisaoGeralView products={products} />}
 
         {view === "meta" && (
           <MetaView

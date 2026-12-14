@@ -1,6 +1,7 @@
 // Ícones de traço simples (24x24), no mesmo peso em todo o painel.
 const PATHS: Record<string, string[]> = {
   resumo: ["M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", "M3 9h18", "M9 21V9"],
+  visao: ["M4 20V10", "M10 20V4", "M16 20v-7", "M22 20H2"],
   meta: ["M15 3h-2a4 4 0 0 0-4 4v3H6v4h3v7h4v-7h3l1-4h-4V7a1 1 0 0 1 1-1h3z"],
   pedidos: ["M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z", "M3 6h18", "M16 10a4 4 0 0 1-8 0"],
   integracoes: [

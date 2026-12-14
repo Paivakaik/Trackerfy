@@ -86,6 +86,41 @@ export async function fetchAdAccounts(accessToken: string): Promise<MetaAdAccoun
   }));
 }
 
+export type MetaAdAccountDetail = {
+  id: string; // act_123
+  name: string;
+  status: string; // ACTIVE | DISABLED | UNSETTLED | ...
+  currency: string;
+};
+
+const ACCOUNT_STATUS: Record<number, string> = {
+  1: "ACTIVE",
+  2: "DISABLED",
+  3: "UNSETTLED",
+  7: "PENDING_RISK_REVIEW",
+  8: "PENDING_SETTLEMENT",
+  9: "IN_GRACE_PERIOD",
+  100: "PENDING_CLOSURE",
+  101: "CLOSED",
+  201: "ANY_ACTIVE",
+  202: "ANY_CLOSED",
+};
+
+// Contas que o token enxerga, com status e moeda (pra aba Visão Geral).
+export async function fetchAdAccountDetails(accessToken: string): Promise<MetaAdAccountDetail[]> {
+  const rows = await graphFetchAll("/me/adaccounts", {
+    access_token: accessToken,
+    fields: "id,account_id,name,account_status,currency",
+    limit: "200",
+  });
+  return rows.map((a: any) => ({
+    id: a.id,
+    name: a.name || a.account_id,
+    status: ACCOUNT_STATUS[a.account_status as number] || "UNKNOWN",
+    currency: a.currency || "BRL",
+  }));
+}
+
 export type DailyCampaignSpend = {
   date: string; // YYYY-MM-DD
   campaign: string;
