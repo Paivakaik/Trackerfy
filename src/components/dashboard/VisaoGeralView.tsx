@@ -134,6 +134,17 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
     }
   }
 
+  async function contaAction(c: Conta, body: object, confirmText?: string) {
+    if (confirmText && !window.confirm(confirmText)) return;
+    setError(null);
+    try {
+      await api(`/api/contas/${c.id}`, "PATCH", body);
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
+
   function edit(o: Oferta) {
     setError(null);
     setForm({
@@ -318,6 +329,7 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
                   <th>Status</th>
                   <th>Moeda</th>
                   <th>Ofertas ligadas</th>
+                  <th></th>
                 </tr>
               </thead>
               <tbody>
@@ -342,6 +354,19 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
                           ))}
                         </div>
                       )}
+                    </td>
+                    <td className="vg-row-actions">
+                      <button
+                        className="btn sm ghost"
+                        onClick={() =>
+                          contaAction(c, { keepOnly: true }, `Manter só "${c.name}" e tirar todas as outras contas da lista (e dos vínculos)?`)
+                        }
+                      >
+                        Manter só esta
+                      </button>
+                      <button className="btn sm danger" onClick={() => contaAction(c, { hidden: true }, `Tirar "${c.name}" da lista?`)}>
+                        Tirar
+                      </button>
                     </td>
                   </tr>
                 ))}

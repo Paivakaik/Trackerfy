@@ -22,6 +22,7 @@ type Resumo = {
   syncErrors: string[];
   inactiveAccounts: { id: string; name: string; status: string }[];
   warnings: string[];
+  setup: string[];
   rates: { currency: string; rate: number; date: string }[];
 };
 type Opt = { id: string; name: string };
@@ -190,6 +191,11 @@ export default function VisaoResumo({ ofertas, contas, version }: { ofertas: Opt
           Conta com problema: {data.inactiveAccounts.map((a) => `${a.name} (${a.status === "DISABLED" ? "bloqueada" : a.status})`).join(", ")}
         </div>
       )}
+      {data?.setup.map((m) => (
+        <div className="vg-error" key={m}>
+          {m}
+        </div>
+      ))}
       {data?.warnings.map((m) => (
         <div className="vg-note" key={m}>
           {m}
@@ -199,10 +205,11 @@ export default function VisaoResumo({ ofertas, contas, version }: { ofertas: Opt
         <div className="vg-note">Cotação usada: {data.rates.map((r) => `${r.currency} = ${num(r.rate, 4)} BRL (${r.date})`).join(" · ")}</div>
       ) : null}
 
+      {data && data.ofertas.length === 0 && (
+        <div className="vg-error">Nenhuma oferta ativa cadastrada. Use &quot;Nova oferta&quot; em Cadastro, mais abaixo.</div>
+      )}
       {!data ? (
         <div className="empty">Carregando...</div>
-      ) : data.ofertas.length === 0 ? (
-        <div className="empty">Nenhuma oferta ativa na seleção. Cadastre abaixo e ligue um produto e uma conta.</div>
       ) : (
         <div className="resumo vg-cards">
           <Stat label="Gasto em anúncios" value={money(t?.spend)} />

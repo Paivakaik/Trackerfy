@@ -291,6 +291,8 @@ model ContaAnuncio {
   spendSyncedAt DateTime?
   spendDays     Int       @default(0)
   spendError    String?
+  // Conta tirada da lista pelo usuário (o sincronizar não traz de volta).
+  hidden        Boolean   @default(false)
 
   offers OfertaConta[]
   gastos GastoConta[]

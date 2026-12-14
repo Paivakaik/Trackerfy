@@ -6,6 +6,7 @@ export async function GET() {
   const { response } = await requireSession();
   if (response) return response;
   const rows = await prisma.contaAnuncio.findMany({
+    where: { hidden: false },
     orderBy: { name: "asc" },
     include: { offers: { select: { ofertaId: true } } },
   });

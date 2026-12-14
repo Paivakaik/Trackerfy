@@ -127,6 +127,11 @@ export async function computeVisao(input: VisaoInput) {
   const shown = ofertas.filter((o) => !input.ofertaIds || input.ofertaIds.includes(o.id));
   const contaFilter = input.contaIds ? new Set(input.contaIds) : null;
   const warnings: string[] = [];
+  const setup: string[] = [];
+  for (const o of shown) {
+    if (o.products.length === 0) setup.push(`${o.name}: falta ligar o produto/checkout (sem isso não aparecem vendas).`);
+    if (o.accounts.length === 0) setup.push(`${o.name}: falta ligar a conta de anúncios (sem isso não aparece gasto).`);
+  }
 
   const contaIdsAll = Array.from(new Set(ofertas.flatMap((o) => o.accounts.map((a) => a.contaId))));
   const [gastos, campaignNames] = await Promise.all([
@@ -245,6 +250,7 @@ export async function computeVisao(input: VisaoInput) {
     syncErrors: contas.filter((c) => c.spendError).map((c) => `${c.name}: ${c.spendError}`),
     inactiveAccounts: contas.filter((c) => c.status !== "ACTIVE").map((c) => ({ id: c.id, name: c.name, status: c.status })),
     warnings: Array.from(new Set(warnings)),
+    setup,
     // acumuladores por conta e por oferta+conta ficam prontos para a etapa 3
     _contas: Array.from(perConta.entries()),
   };
