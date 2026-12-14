@@ -89,6 +89,7 @@ export default function VisaoResumo({ ofertas, contas, version }: { ofertas: Opt
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [, setTick] = useState(0);
+  const [quick, setQuick] = useState<{ y: Metrics; t: Metrics } | null>(null);
   const seq = useRef(0);
 
   const days = useCallback(() => {
@@ -108,7 +109,7 @@ export default function VisaoResumo({ ofertas, contas, version }: { ofertas: Opt
         await fetch("/api/visao/sync", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ days: days(), force }),
+          body: JSON.stringify({ days: Math.max(days(), 2), force }),
         }).catch(() => null);
         const qs = new URLSearchParams({ period });
         if (period === "custom") {
@@ -121,6 +122,11 @@ export default function VisaoResumo({ ofertas, contas, version }: { ofertas: Opt
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Erro ao carregar");
         if (id === seq.current) setData(json);
+        // Faixa fixa: lucro de ontem e de hoje, sem depender dos filtros.
+        const [y, t] = await Promise.all(
+          ["yesterday", "today"].map((p) => fetch(`/api/visao/resumo?period=${p}`).then((r) => r.json()))
+        );
+        if (id === seq.current && y.total && t.total) setQuick({ y: y.total, t: t.total });
       } catch (e: any) {
         if (id === seq.current) setError(e.message);
       } finally {
@@ -160,6 +166,24 @@ export default function VisaoResumo({ ofertas, contas, version }: { ofertas: Opt
           </button>
         </div>
       </div>
+      {quick && (
+        <div className="vg-quick">
+          {(
+            [
+              ["Lucro de ontem", quick.y],
+              ["Lucro de hoje", quick.t],
+            ] as [string, Metrics][]
+          ).map(([label, m]) => (
+            <div key={label} className={`vg-quick-box ${m.profit < 0 ? "bad" : "good"}`}>
+              <small>{label}</small>
+              <b>{brl(m.profit)}</b>
+              <span>
+                Faturou {brl(m.gross)} · Gastou {brl(m.spend)} · {m.sales} {m.sales === 1 ? "venda" : "vendas"}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="filters">
         <div className="field">
           <label htmlFor="vg-period">Período</label>

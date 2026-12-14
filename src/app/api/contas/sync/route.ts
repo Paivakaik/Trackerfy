@@ -19,12 +19,16 @@ export async function POST() {
     return true;
   });
 
+  // Só entram as contas já conectadas a algum produto (as que você usa de
+  // verdade); as outras do login da Meta ficam de fora e saem da lista.
+  const wanted = new Set(connections.map((c) => c.adAccountId).filter((x): x is string => !!x));
   let total = 0;
   const errors: string[] = [];
   for (const conn of unique) {
     try {
       const accounts = await fetchAdAccountDetails(conn.accessToken);
       for (const a of accounts) {
+        if (!wanted.has(a.id)) continue;
         await prisma.contaAnuncio.upsert({
           where: { metaId: a.id },
           create: { metaId: a.id, name: a.name, status: a.status, currency: a.currency, connectionId: conn.id },
@@ -35,6 +39,9 @@ export async function POST() {
     } catch (err: any) {
       errors.push(err.message);
     }
+  }
+  if (errors.length === 0 && wanted.size > 0) {
+    await prisma.contaAnuncio.deleteMany({ where: { metaId: { notIn: Array.from(wanted) } } });
   }
   return NextResponse.json({ ok: errors.length === 0, total, errors });
 }

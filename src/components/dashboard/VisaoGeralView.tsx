@@ -58,19 +58,42 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
   const [showArchived, setShowArchived] = useState(false);
   const [version, setVersion] = useState(0);
 
+  const [suggestions, setSuggestions] = useState<{ productId: string; name: string; keyword: string; contaId: string | null }[]>([]);
+
   const load = useCallback(async () => {
-    const [o, c] = await Promise.all([
+    const [o, c, s] = await Promise.all([
       fetch("/api/ofertas").then((r) => r.json()),
       fetch("/api/contas").then((r) => r.json()),
+      fetch("/api/ofertas/sugestoes").then((r) => r.json()).catch(() => ({})),
     ]);
     setOfertas(o.ofertas || []);
     setContas(c.contas || []);
+    setSuggestions(s.suggestions || []);
     setVersion((v) => v + 1);
   }, []);
 
+  // Ao abrir a aba, já atualiza a lista de contas (só as conectadas).
   useEffect(() => {
-    load();
+    fetch("/api/contas/sync", { method: "POST" })
+      .catch(() => null)
+      .finally(() => load());
   }, [load]);
+
+  async function createFromSuggestion(sg: { productId: string; name: string; keyword: string; contaId: string | null }) {
+    setError(null);
+    try {
+      await api("/api/ofertas", "POST", {
+        name: sg.name,
+        keyword: sg.keyword,
+        taxPct: "12.15",
+        productIds: [sg.productId],
+        accountIds: sg.contaId ? [sg.contaId] : [],
+      });
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
 
   async function syncContas() {
     setSyncing(true);
@@ -169,6 +192,22 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
         contas={contas.map((c) => ({ id: c.id, name: c.name }))}
         version={version}
       />
+
+      {suggestions.length > 0 && (
+        <div className="card">
+          <div className="panel-head">
+            <h2>Criar oferta com 1 clique</h2>
+          </div>
+          <div className="vg-note">Estes produtos já têm conta de anúncios conectada. Clique para criar a oferta já com tudo ligado.</div>
+          <div className="vg-row-actions" style={{ padding: "0 14px 14px" }}>
+            {suggestions.map((sg) => (
+              <button key={sg.productId} className="btn" onClick={() => createFromSuggestion(sg)}>
+                {sg.name} ({sg.keyword})
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="panel-head">
