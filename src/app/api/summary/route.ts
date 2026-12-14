@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/requireSession";
 import { getAdSpendTotal } from "@/lib/adspend";
+import { getAdTax } from "@/lib/adTax";
 import { readScope, sourceLabel } from "@/lib/scope";
 
 const METHODS = ["pix", "card", "boleto", "other"] as const;
@@ -59,7 +60,9 @@ export async function GET(req: NextRequest) {
   const pendingRevenue = sum(pending.map((p) => p.netValue ?? p.value));
   const refundedRevenue = sum(refunded.map((p) => p.value));
 
-  const profit = netRevenue - spend;
+  // Imposto sobre o gasto, pelo % da oferta (Visão Geral); 0 se não houver.
+  const adTax = await getAdTax(productId, start, end);
+  const profit = netRevenue - spend - adTax;
   const roas = spend > 0 ? netRevenue / spend : null;
   const roi = spend > 0 ? netRevenue / spend : null;
   const profitMargin = netRevenue > 0 ? (profit / netRevenue) * 100 : null;
@@ -124,7 +127,7 @@ export async function GET(req: NextRequest) {
     refundRate,
     chargebackRate,
     arpu,
-    tax,
+    tax: tax + adTax,
     fees,
     paidCount: paid.length,
     totalSalesCount,

@@ -11,26 +11,23 @@ export const VISAO_CONFIG = {
   activeKeywords: ["radio"],
 };
 
-// Zera o imposto das ofertas uma única vez (igual ao Resumo, que não desconta
-// imposto sobre o gasto). Chave própria, pra rodar mesmo em quem já passou
-// pela versão anterior da configuração.
-async function resetTaxOnce() {
-  const key = "visao:taxReset:1";
+// Põe 12,15% de imposto sobre o gasto nas ofertas, uma única vez (a Meta
+// embute esse imposto na fatura). Depois disso o que você editar vale.
+async function setTaxOnce() {
+  const key = "visao:taxSet:12.15";
   if (await prisma.setting.findUnique({ where: { key } })) return;
-  await prisma.oferta.updateMany({ data: { taxPct: 0 } });
+  await prisma.oferta.updateMany({ data: { taxPct: 12.15 } });
   await prisma.setting.create({ data: { key, value: "1" } });
 }
 
 export async function applyVisaoConfig() {
-  await resetTaxOnce();
+  await setTaxOnce();
   const key = "visao:configVersion";
   const saved = await prisma.setting.findUnique({ where: { key } });
   if (saved?.value === String(VISAO_CONFIG.version)) return;
   const ofertas = await prisma.oferta.findMany({ where: { status: "active" } });
   const toPause = ofertas.filter((o) => !VISAO_CONFIG.activeKeywords.includes(o.keyword.trim().toLowerCase())).map((o) => o.id);
   if (toPause.length) await prisma.oferta.updateMany({ where: { id: { in: toPause } }, data: { status: "paused" } });
-  // Igual ao Resumo: sem imposto extra sobre o gasto (dá para pôr na oferta depois).
-  await prisma.oferta.updateMany({ data: { taxPct: 0 } });
   await prisma.contaAnuncio.deleteMany({ where: { metaId: { notIn: VISAO_CONFIG.allowedAccounts } } });
   await prisma.setting.upsert({
     where: { key },
