@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/requireSession";
+import { applyVisaoConfig } from "@/lib/visaoConfig";
 
 export async function GET() {
   const { response } = await requireSession();
   if (response) return response;
+  await applyVisaoConfig();
   const rows = await prisma.contaAnuncio.findMany({
     where: { hidden: false },
     orderBy: { name: "asc" },

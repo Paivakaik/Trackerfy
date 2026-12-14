@@ -19,7 +19,7 @@ type Oferta = {
 type Conta = OfertaConta & { syncedAt: string; ofertaIds: string[] };
 
 type Form = { id: string | null; name: string; keyword: string; pixel: string; taxPct: string; productIds: string[]; accountIds: string[] };
-const EMPTY: Form = { id: null, name: "", keyword: "", pixel: "", taxPct: "12.15", productIds: [], accountIds: [] };
+const EMPTY: Form = { id: null, name: "", keyword: "", pixel: "", taxPct: "0", productIds: [], accountIds: [] };
 
 const STATUS_LABEL: Record<string, string> = {
   active: "Ativa",
@@ -85,7 +85,7 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
       await api("/api/ofertas", "POST", {
         name: sg.name,
         keyword: sg.keyword,
-        taxPct: "12.15",
+        taxPct: "0",
         productIds: [sg.productId],
         accountIds: sg.contaId ? [sg.contaId] : [],
       });

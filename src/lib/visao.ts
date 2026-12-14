@@ -1,7 +1,9 @@
 import { prisma } from "@/lib/prisma";
 import { fetchDailyCampaignSpend } from "@/lib/meta";
 import { getRateToBRL } from "@/lib/fx";
-import { normalizeUtmName } from "@/lib/scope";
+import { getAdSpendTotal } from "@/lib/adspend";
+import { syncMetaAdConnection } from "@/lib/metaSync";
+import { normalizeUtmName, displayUtmName as displayName } from "@/lib/scope";
 
 const SP = "America/Sao_Paulo";
 export function dateStrBRT(d: Date): string {
@@ -92,7 +94,7 @@ const blank = (): Acc => ({ spend: 0, gross: 0, net: 0, sales: 0 });
 function finish(a: Acc, taxPct: number): Metrics {
   const tax = (a.spend * taxPct) / 100;
   const gatewayFees = Math.max(0, a.gross - a.net);
-  const profit = a.gross - a.spend - gatewayFees - tax;
+  const profit = a.net - a.spend - tax; // igual ao Resumo: líquido − gasto
   const cost = a.spend + tax;
   return {
     spend: a.spend,
@@ -113,7 +115,11 @@ export type VisaoInput = {
   end: Date;
   ofertaIds: string[] | null; // null = todas
   contaIds: string[] | null;
+  // Quando pedido, devolve também o detalhe por campanha dessa oferta ou conta.
+  detail?: { ofertaId?: string; contaId?: string };
 };
+
+export type CampaignRow = Metrics & { name: string; oldName: boolean };
 
 export async function computeVisao(input: VisaoInput) {
   const startStr = dateStrBRT(input.start);
@@ -150,14 +156,51 @@ export async function computeVisao(input: VisaoInput) {
   const perOferta = new Map<string, Acc>(shown.map((o) => [o.id, blank()]));
   const perConta = new Map<string, Acc>();
   const perOfertaConta = new Map<string, Acc>();
+  // Detalhe por campanha (só quando pedido): chave = nome normalizado.
+  const camps = new Map<string, { name: string; acc: Acc; hasSpend: boolean; taxPct: number }>();
+  const campOf = (name: string, taxPct: number) => {
+    const k = normalizeUtmName(name);
+    let c = camps.get(k);
+    if (!c) camps.set(k, (c = { name: displayName(name), acc: blank(), hasSpend: false, taxPct }));
+    return c;
+  };
+  const wanted = (ofertaId: string, contaId: string | null) =>
+    !!input.detail &&
+    (!input.detail.ofertaId || input.detail.ofertaId === ofertaId) &&
+    (!input.detail.contaId || input.detail.contaId === contaId);
   const bump = (m: Map<string, Acc>, k: string) => {
     let a = m.get(k);
     if (!a) m.set(k, (a = blank()));
     return a;
   };
 
-  // Gasto: cada campanha pertence a uma oferta (a de palavra-chave mais longa
-  // entre as ligadas àquela conta), para nunca contar o mesmo real duas vezes.
+  // Gasto, mesma fonte do Resumo: soma do AdSpend dos produtos da oferta (é o
+  // que o painel principal usa). Contas ligadas à oferta que NÃO são a conta
+  // conectada de algum produto dela (outra conta, outra moeda) somam por fora,
+  // pela leitura própria da Visão Geral (GastoConta), por palavra-chave.
+  const connections = await prisma.adConnection.findMany({
+    where: { platform: "meta", productId: { in: Array.from(new Set(ofertas.flatMap((o) => o.products.map((p) => p.productId)))) } },
+    select: { productId: true, adAccountId: true },
+  });
+  for (const o of shown) {
+    const connected = new Set(connections.filter((c) => o.products.some((p) => p.productId === c.productId)).map((c) => c.adAccountId));
+    let dash = 0;
+    for (const p of o.products) dash += await getAdSpendTotal(p.productId, null, input.start, input.end);
+    // a conta conectada recebe o gasto do painel principal
+    const home = o.accounts.find((a) => connected.has(a.conta.metaId));
+    if (home && (!contaFilter || contaFilter.has(home.contaId))) {
+      perOferta.get(o.id)!.spend += dash;
+      bump(perConta, home.contaId).spend += dash;
+      bump(perOfertaConta, `${o.id}|${home.contaId}`).spend += dash;
+    } else if (!home && !contaFilter) {
+      perOferta.get(o.id)!.spend += dash;
+    }
+  }
+  const extraContaIds = new Set<string>();
+  for (const o of shown) {
+    const connected = new Set(connections.filter((c) => o.products.some((p) => p.productId === c.productId)).map((c) => c.adAccountId));
+    for (const a of o.accounts) if (!connected.has(a.conta.metaId)) extraContaIds.add(a.contaId);
+  }
   for (const g of gastos) {
     const name = g.campaign.toLowerCase();
     const cands = ofertas
@@ -167,9 +210,17 @@ export async function computeVisao(input: VisaoInput) {
     if (!owner || !perOferta.has(owner.id)) continue;
     if (contaFilter && !contaFilter.has(g.contaId)) continue;
     const brl = g.amount * g.rate;
-    perOferta.get(owner.id)!.spend += brl;
-    bump(perConta, g.contaId).spend += brl;
-    bump(perOfertaConta, `${owner.id}|${g.contaId}`).spend += brl;
+    const isHome = !extraContaIds.has(g.contaId);
+    if (!isHome) {
+      perOferta.get(owner.id)!.spend += brl;
+      bump(perConta, g.contaId).spend += brl;
+      bump(perOfertaConta, `${owner.id}|${g.contaId}`).spend += brl;
+    }
+    if (wanted(owner.id, g.contaId)) {
+      const c = campOf(g.campaign, owner.taxPct);
+      c.acc.spend += brl;
+      c.hasSpend = true;
+    }
   }
 
   // Vendas: toda venda dos produtos da oferta conta, mesmo se o nome da
@@ -206,6 +257,12 @@ export async function computeVisao(input: VisaoInput) {
     if (contaFilter && (!contaId || !contaFilter.has(contaId))) continue;
     const gross = ev.value ?? 0;
     const net = (ev.netValue ?? ev.value ?? 0) - (ev.taxAmount ?? 0);
+    if (wanted(ofertaId, contaId)) {
+      const c = campOf(ev.utmCampaign || "(sem campanha identificada)", oferta.taxPct);
+      c.acc.gross += gross;
+      c.acc.net += net;
+      c.acc.sales += 1;
+    }
     for (const a of [perOferta.get(ofertaId)!, ...(contaId ? [bump(perConta, contaId), bump(perOfertaConta, `${ofertaId}|${contaId}`)] : [])]) {
       a.gross += gross;
       a.net += net;
@@ -213,12 +270,17 @@ export async function computeVisao(input: VisaoInput) {
     }
   }
 
-  const rows = shown.map((o) => ({
-    id: o.id,
-    name: o.name,
-    keyword: o.keyword,
-    ...finish(perOferta.get(o.id)!, o.taxPct),
-  }));
+  // Campanhas ativas por oferta (status atual da Meta, dos produtos ligados).
+  const statuses = await prisma.campaignStatus.findMany({
+    where: { productId: { in: Array.from(productOwner.keys()) }, status: "ACTIVE" },
+    select: { productId: true, campaign: true },
+  });
+  const rows = shown.map((o) => {
+    const pids = new Set(o.products.map((p) => p.productId));
+    const kw = o.keyword.toLowerCase();
+    const active = new Set(statuses.filter((s) => pids.has(s.productId) && s.campaign.toLowerCase().includes(kw)).map((s) => s.campaign)).size;
+    return { id: o.id, name: o.name, keyword: o.keyword, activeCampaigns: active, ...finish(perOferta.get(o.id)!, o.taxPct) };
+  });
 
   // Total: soma dos números de cada oferta (cada uma com o seu imposto).
   const sumAcc = blank();
@@ -233,7 +295,7 @@ export async function computeVisao(input: VisaoInput) {
   }
   const total = finish(sumAcc, 0);
   total.tax = taxTotal;
-  total.profit = sumAcc.gross - sumAcc.spend - total.gatewayFees - taxTotal;
+  total.profit = sumAcc.net - sumAcc.spend - taxTotal;
   total.roi = sumAcc.spend + taxTotal > 0 ? sumAcc.net / (sumAcc.spend + taxTotal) : null;
   total.margin = sumAcc.gross > 0 ? (total.profit / sumAcc.gross) * 100 : null;
 
@@ -243,8 +305,30 @@ export async function computeVisao(input: VisaoInput) {
   });
   const lastSync = contas.reduce<Date | null>((m, c) => (c.spendSyncedAt && (!m || c.spendSyncedAt > m) ? c.spendSyncedAt : m), null);
 
+  // Por conta: o imposto de cada oferta incide sobre o gasto dela naquela conta.
+  const contaRows = contas
+    .filter((c) => !contaFilter || contaFilter.has(c.id))
+    .map((c) => {
+      const a = perConta.get(c.id) ?? blank();
+      let taxSum = 0;
+      for (const o of shown) taxSum += ((perOfertaConta.get(`${o.id}|${c.id}`)?.spend ?? 0) * o.taxPct) / 100;
+      const m = finish(a, 0);
+      m.tax = taxSum;
+      m.profit = a.net - a.spend - taxSum;
+      m.roi = a.spend + taxSum > 0 ? a.net / (a.spend + taxSum) : null;
+      m.margin = a.gross > 0 ? (m.profit / a.gross) * 100 : null;
+      return { id: c.id, name: c.name, status: c.status, currency: c.currency, ...m };
+    });
+
+  const campaigns: CampaignRow[] = Array.from(camps.values()).map((c) => {
+    const m = finish(c.acc, c.taxPct);
+    return { name: c.name, oldName: !c.hasSpend, ...m };
+  });
+
   return {
     ofertas: rows,
+    contas: contaRows,
+    campaigns,
     total,
     lastSync,
     syncErrors: contas.filter((c) => c.spendError).map((c) => `${c.name}: ${c.spendError}`),

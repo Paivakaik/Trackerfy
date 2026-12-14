@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { brl, num, pct, ago } from "@/lib/format";
+import VisaoTabelas, { type OfertaRow, type ContaRow } from "./VisaoTabelas";
 
 type Metrics = {
   spend: number;
@@ -16,7 +17,8 @@ type Metrics = {
   margin: number | null;
 };
 type Resumo = {
-  ofertas: ({ id: string; name: string; keyword: string } & Metrics)[];
+  ofertas: OfertaRow[];
+  contas: ContaRow[];
   total: Metrics;
   lastSync: string | null;
   syncErrors: string[];
@@ -152,6 +154,16 @@ export default function VisaoResumo({ ofertas, contas, version }: { ofertas: Opt
     };
   }, [run]);
 
+  const qsNow = (() => {
+    const q = new URLSearchParams({ period });
+    if (period === "custom") {
+      q.set("from", from);
+      q.set("to", to);
+    }
+    if (ofertaIds.length) q.set("ofertaIds", ofertaIds.join(","));
+    if (contaIds.length) q.set("contaIds", contaIds.join(","));
+    return q.toString();
+  })();
   const t = data?.total;
   const money = (v: number | undefined | null) => (v == null ? "—" : brl(v));
 
@@ -248,6 +260,7 @@ export default function VisaoResumo({ ofertas, contas, version }: { ofertas: Opt
           <Stat label="Imposto" value={money(t?.tax)} />
         </div>
       )}
+      {data && data.ofertas.length > 0 && <VisaoTabelas ofertas={data.ofertas} contas={data.contas} qs={qsNow} />}
     </div>
   );
 }

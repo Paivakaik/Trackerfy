@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/requireSession";
 import { fetchAdAccountDetails } from "@/lib/meta";
+import { VISAO_CONFIG, applyVisaoConfig } from "@/lib/visaoConfig";
 
 // Lê, em cada login da Meta já conectado, as contas de anúncios com status e
 // moeda e grava/atualiza a lista. Não cria conexão nova nem mexe nas atuais.
@@ -21,7 +22,10 @@ export async function POST() {
 
   // Só entram as contas já conectadas a algum produto (as que você usa de
   // verdade); as outras do login da Meta ficam de fora e saem da lista.
-  const wanted = new Set(connections.map((c) => c.adAccountId).filter((x): x is string => !!x));
+  const wanted = new Set(
+    connections.map((c) => c.adAccountId).filter((x): x is string => !!x && VISAO_CONFIG.allowedAccounts.includes(x))
+  );
+  await applyVisaoConfig();
   let total = 0;
   const errors: string[] = [];
   for (const conn of unique) {
@@ -40,7 +44,7 @@ export async function POST() {
       errors.push(err.message);
     }
   }
-  if (errors.length === 0 && wanted.size > 0) {
+  if (errors.length === 0) {
     await prisma.contaAnuncio.deleteMany({ where: { metaId: { notIn: Array.from(wanted) } } });
   }
   return NextResponse.json({ ok: errors.length === 0, total, errors });

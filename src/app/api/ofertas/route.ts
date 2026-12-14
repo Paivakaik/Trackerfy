@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/requireSession";
+import { applyVisaoConfig } from "@/lib/visaoConfig";
 import { ofertaInclude, shapeOferta, parseOfertaInput, loadOferta } from "@/lib/ofertas";
 
 export async function GET() {
   const { response } = await requireSession();
   if (response) return response;
+  await applyVisaoConfig();
   const rows = await prisma.oferta.findMany({ orderBy: { createdAt: "asc" }, include: ofertaInclude });
   return NextResponse.json({ ofertas: rows.map(shapeOferta) });
 }

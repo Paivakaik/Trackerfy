@@ -14,7 +14,15 @@ export async function GET(req: NextRequest) {
   const sp = new URL(req.url).searchParams;
   const period = (sp.get("period") as PeriodKey) || "today";
   const { start, end } = resolvePeriod(period, sp.get("from"), sp.get("to"));
-  const data = await computeVisao({ start, end, ofertaIds: list(sp.get("ofertaIds")), contaIds: list(sp.get("contaIds")) });
+  const detOferta = sp.get("detalheOferta");
+  const detConta = sp.get("detalheConta");
+  const data = await computeVisao({
+    start,
+    end,
+    ofertaIds: list(sp.get("ofertaIds")),
+    contaIds: list(sp.get("contaIds")),
+    detail: detOferta || detConta ? { ofertaId: detOferta || undefined, contaId: detConta || undefined } : undefined,
+  });
   const { _contas, ...rest } = data;
   return NextResponse.json({ ...rest, rates: await listSavedRates() });
 }
