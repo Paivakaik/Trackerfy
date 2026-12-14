@@ -155,6 +155,7 @@ export async function computeVisao(input: VisaoInput) {
 
   const perOferta = new Map<string, Acc>(shown.map((o) => [o.id, blank()]));
   const perConta = new Map<string, Acc>();
+  const perProduct = new Map<string, { spend: number; sales: number; net: number }>();
   const perOfertaConta = new Map<string, Acc>();
   // Detalhe por campanha (só quando pedido): chave = nome normalizado.
   const camps = new Map<string, { name: string; acc: Acc; hasSpend: boolean; taxPct: number }>();
@@ -185,7 +186,11 @@ export async function computeVisao(input: VisaoInput) {
   for (const o of shown) {
     const connected = new Set(connections.filter((c) => o.products.some((p) => p.productId === c.productId)).map((c) => c.adAccountId));
     let dash = 0;
-    for (const p of o.products) dash += await getAdSpendTotal(p.productId, null, input.start, input.end);
+    for (const p of o.products) {
+      const v = await getAdSpendTotal(p.productId, null, input.start, input.end);
+      dash += v;
+      perProduct.set(p.productId, { spend: v, sales: 0, net: 0 });
+    }
     // a conta conectada recebe o gasto do painel principal
     const home = o.accounts.find((a) => connected.has(a.conta.metaId));
     if (home && (!contaFilter || contaFilter.has(home.contaId))) {
@@ -257,6 +262,11 @@ export async function computeVisao(input: VisaoInput) {
     if (contaFilter && (!contaId || !contaFilter.has(contaId))) continue;
     const gross = ev.value ?? 0;
     const net = (ev.netValue ?? ev.value ?? 0) - (ev.taxAmount ?? 0);
+    const pp = perProduct.get(ev.productId);
+    if (pp && (!contaFilter || (contaId && contaFilter.has(contaId)))) {
+      pp.sales += 1;
+      pp.net += net;
+    }
     if (wanted(ofertaId, contaId)) {
       const c = campOf(ev.utmCampaign || "(sem campanha identificada)", oferta.taxPct);
       c.acc.gross += gross;
@@ -275,11 +285,19 @@ export async function computeVisao(input: VisaoInput) {
     where: { productId: { in: Array.from(productOwner.keys()) }, status: "ACTIVE" },
     select: { productId: true, campaign: true },
   });
+  const prodNames = new Map((await prisma.product.findMany({ select: { id: true, name: true } })).map((p) => [p.id, p.name]));
   const rows = shown.map((o) => {
     const pids = new Set(o.products.map((p) => p.productId));
     const kw = o.keyword.toLowerCase();
     const active = new Set(statuses.filter((s) => pids.has(s.productId) && s.campaign.toLowerCase().includes(kw)).map((s) => s.campaign)).size;
-    return { id: o.id, name: o.name, keyword: o.keyword, activeCampaigns: active, ...finish(perOferta.get(o.id)!, o.taxPct) };
+    return {
+      id: o.id,
+      name: o.name,
+      keyword: o.keyword,
+      activeCampaigns: active,
+      products: o.products.map((p) => ({ name: prodNames.get(p.productId) || p.productId, ...(perProduct.get(p.productId) || { spend: 0, sales: 0, net: 0 }) })),
+      ...finish(perOferta.get(o.id)!, o.taxPct),
+    };
   });
 
   // Total: soma dos números de cada oferta (cada uma com o seu imposto).

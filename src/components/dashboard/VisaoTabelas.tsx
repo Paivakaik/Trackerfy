@@ -15,7 +15,13 @@ export type Metrics = {
   ticket: number | null;
   margin: number | null;
 };
-export type OfertaRow = { id: string; name: string; keyword: string; activeCampaigns: number } & Metrics;
+export type OfertaRow = {
+  id: string;
+  name: string;
+  keyword: string;
+  activeCampaigns: number;
+  products: { name: string; spend: number; sales: number; net: number }[];
+} & Metrics;
 export type ContaRow = { id: string; name: string; status: string; currency: string } & Metrics;
 type CampRow = { name: string; oldName: boolean } & Metrics;
 
@@ -157,6 +163,20 @@ export default function VisaoTabelas({
         onPick={(r) => open("oferta", r)}
         picked={detail?.kind === "oferta" ? detail.id : null}
       />
+      <details className="vg-note">
+        <summary style={{ cursor: "pointer" }}>Como foi calculado (para conferir com o Resumo)</summary>
+        {ofertas.map((o) => (
+          <div key={o.id} style={{ marginTop: 8 }}>
+            <b>{o.name}</b>: lucro = líquido das vendas − gasto{o.tax > 0 ? " − imposto" : ""}.
+            {o.products.map((p) => (
+              <div key={p.name}>
+                Produto &quot;{p.name}&quot;: gasto {brl(p.spend)} · {p.sales} vendas · líquido {brl(p.net)} → {brl(p.net - p.spend)}
+              </div>
+            ))}
+            Para conferir no Resumo: Produto = o(s) acima (não &quot;Qualquer&quot;) e o mesmo período.
+          </div>
+        ))}
+      </details>
       <div className="vg-sub">Por conta de anúncios</div>
       <Table first="Conta" rows={contas} onPick={(r) => open("conta", r)} picked={detail?.kind === "conta" ? detail.id : null} />
       {detail && (
