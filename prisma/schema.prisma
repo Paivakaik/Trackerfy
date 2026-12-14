@@ -287,8 +287,31 @@ model ContaAnuncio {
   currency     String   @default("BRL")
   connectionId String?
   syncedAt     DateTime @default(now())
+  // Última leitura de gasto desta conta e quantos dias para trás ela cobriu.
+  spendSyncedAt DateTime?
+  spendDays     Int       @default(0)
+  spendError    String?
 
   offers OfertaConta[]
+  gastos GastoConta[]
+}
+
+// Gasto diário por campanha de cada conta, na moeda da conta (amount) e já
+// convertido (rate = cotação para BRL usada no dia da leitura). Fica separado
+// da AdSpend de propósito: a Visão Geral não mexe em nada do que já existe.
+// A oferta é descoberta na hora da consulta, pela palavra-chave no nome da
+// campanha, então trocar a palavra-chave vale para o histórico todo.
+model GastoConta {
+  id       String       @id @default(cuid())
+  contaId  String
+  conta    ContaAnuncio @relation(fields: [contaId], references: [id], onDelete: Cascade)
+  campaign String
+  date     String // YYYY-MM-DD (dia da conta na Meta)
+  amount   Float
+  rate     Float        @default(1)
+
+  @@unique([contaId, campaign, date])
+  @@index([contaId, date])
 }
 
 model OfertaConta {

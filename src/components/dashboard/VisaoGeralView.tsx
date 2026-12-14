@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { Product } from "@/lib/types";
+import VisaoResumo from "./VisaoResumo";
 
 type OfertaProduct = { id: string; name: string; slug: string };
 type OfertaConta = { id: string; metaId: string; name: string; status: string; currency: string };
@@ -55,6 +56,7 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [showArchived, setShowArchived] = useState(false);
+  const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     const [o, c] = await Promise.all([
@@ -63,6 +65,7 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
     ]);
     setOfertas(o.ofertas || []);
     setContas(c.contas || []);
+    setVersion((v) => v + 1);
   }, []);
 
   useEffect(() => {
@@ -150,9 +153,15 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
 
   return (
     <>
+      <VisaoResumo
+        ofertas={usable.filter((o) => o.status === "active").map((o) => ({ id: o.id, name: o.name }))}
+        contas={contas.map((c) => ({ id: c.id, name: c.name }))}
+        version={version}
+      />
+
       <div className="card">
         <div className="panel-head">
-          <h2>Visão Geral</h2>
+          <h2>Cadastro</h2>
           <div className="updated">
             <button
               className="btn"
@@ -165,10 +174,7 @@ export default function VisaoGeralView({ products }: { products: Product[] }) {
             </button>
           </div>
         </div>
-        <div className="vg-note">
-          Aqui você cadastra cada oferta e liga aos checkouts e às contas de anúncios. Os totais, as tabelas e o gráfico
-          consolidados entram nas próximas etapas.
-        </div>
+        <div className="vg-note">Cadastre cada oferta e ligue aos checkouts e às contas de anúncios. Só ofertas ativas entram nas somas.</div>
         {error && <div className="vg-error">{error}</div>}
       </div>
 

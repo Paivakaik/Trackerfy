@@ -711,3 +711,35 @@ button.switch:disabled { opacity: 0.5; cursor: wait; }
   flex-wrap: wrap;
   gap: 4px 16px;
 }
+.vg-cards {
+  padding: 0 16px 16px;
+  margin-top: 8px;
+}
+.vg-multi {
+  position: relative;
+}
+.vg-multi summary {
+  cursor: pointer;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  font-size: 13.5px;
+  list-style: none;
+}
+.vg-multi-list {
+  position: absolute;
+  z-index: 5;
+  left: 0;
+  right: 0;
+  margin-top: 4px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  max-height: 240px;
+  overflow: auto;
+}
