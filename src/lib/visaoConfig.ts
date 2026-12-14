@@ -11,7 +11,18 @@ export const VISAO_CONFIG = {
   activeKeywords: ["radio"],
 };
 
+// Zera o imposto das ofertas uma única vez (igual ao Resumo, que não desconta
+// imposto sobre o gasto). Chave própria, pra rodar mesmo em quem já passou
+// pela versão anterior da configuração.
+async function resetTaxOnce() {
+  const key = "visao:taxReset:1";
+  if (await prisma.setting.findUnique({ where: { key } })) return;
+  await prisma.oferta.updateMany({ data: { taxPct: 0 } });
+  await prisma.setting.create({ data: { key, value: "1" } });
+}
+
 export async function applyVisaoConfig() {
+  await resetTaxOnce();
   const key = "visao:configVersion";
   const saved = await prisma.setting.findUnique({ where: { key } });
   if (saved?.value === String(VISAO_CONFIG.version)) return;
