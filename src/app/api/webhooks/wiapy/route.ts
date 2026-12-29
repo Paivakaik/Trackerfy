@@ -73,6 +73,7 @@ function tokenFromRequest(req: NextRequest): string | null {
 const BUILTIN_MAP: Array<[string, string]> = [
   ["tela fácil", "tela-facil-40"],
   ["dono do conserto", "dono-do-conserto"],
+  ["cara que resolve", "dono-do-conserto"],
 ];
 
 // "map=trecho:slug,trecho:slug" -> [[trecho, slug], ...]
