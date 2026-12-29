@@ -68,6 +68,13 @@ function tokenFromRequest(req: NextRequest): string | null {
   return header.replace(/^Bearer\s+/i, "").trim() || null;
 }
 
+// O campo de URL da Wiapy aceita só 300 caracteres e já está cheio: as ofertas
+// novas entram aqui em vez de no "map" da URL (que continua valendo e vem antes).
+const BUILTIN_MAP: Array<[string, string]> = [
+  ["tela fácil", "tela-facil-40"],
+  ["dono do conserto", "dono-do-conserto"],
+];
+
 // "map=trecho:slug,trecho:slug" -> [[trecho, slug], ...]
 function parseMap(raw: string | null): Array<[string, string]> {
   if (!raw) return [];
@@ -128,10 +135,12 @@ export async function POST(req: NextRequest) {
 
   const params = new URL(req.url).searchParams;
   const fixedSlug = params.get("product");
-  const map = parseMap(params.get("map"));
-  if (!fixedSlug && map.length === 0) {
+  const urlMap = parseMap(params.get("map"));
+  if (!fixedSlug && urlMap.length === 0) {
     return NextResponse.json({ error: "informe 'product' ou 'map' na URL" }, { status: 400 });
   }
+
+  const map = [...urlMap, ...BUILTIN_MAP];
 
   let body: any;
   try {
